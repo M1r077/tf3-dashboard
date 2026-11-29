@@ -239,6 +239,68 @@ def _not_wh(alias: str) -> str:
 
 
 # ---------------------------------------------------------------- API
+# savegame name for the top bar. The mod cannot read it (the game does not give it to scripts), but the game names
+# its autosaves "autosave_<save name>_<game date>.sav" in the save/ folder next to the export folder: the autosave
+# whose game date is the latest one not after the current game date (and close to it) belongs to this game.
+# Autosave off (or none yet): the most recently written manual save ("<name>.sav") or recovery save
+# ("crash_<name>_<real date>_<time>.sav").
+_AUTOSAVE_RE = re.compile(r"^autosave_(.+)_(\d{4})-(\d{2})-(\d{2})\.sav$")
+_CRASHSAVE_RE = re.compile(r"^crash_(.+)_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.sav$")
+_save_name_cache: dict = {"at": 0.0, "dir": None, "files": [], "latest": None}
+
+
+def _save_dir() -> Path | None:
+    c = _save_name_cache
+    if time.time() - c["at"] > 30:  # the folder listing is cheap, but the overview is polled every few seconds
+        c["at"] = time.time()
+        try:
+            exp = tf3paths.export_dir()
+        except Exception:
+            exp = None
+        d = exp.parent / "save" if exp else None
+        c["dir"] = d if d and d.is_dir() else None
+        files, latest = [], None
+        if c["dir"]:
+            try:
+                for f in c["dir"].iterdir():
+                    if not f.name.endswith(".sav"):
+                        continue
+                    m = _AUTOSAVE_RE.match(f.name)
+                    if m:
+                        files.append((m.group(1), (int(m.group(2)), int(m.group(3)), int(m.group(4)))))
+                        continue
+                    m = _CRASHSAVE_RE.match(f.name)
+                    name = m.group(1) if m else f.name[:-4]
+                    try:
+                        mt = f.stat().st_mtime
+                    except OSError:
+                        continue
+                    if latest is None or mt > latest[1]:
+                        latest = (name, mt)
+            except OSError:
+                files, latest = [], None
+        c["files"], c["latest"] = files, latest[0] if latest else None
+    return c["dir"]
+
+
+def _save_name(snap: dict) -> str | None:
+    """The savegame's name from the game's autosaves, else the last manual or recovery save (None: no save at all)."""
+    if not _save_dir():
+        return None
+    try:
+        now = (int(snap["year"]), int(snap["month"]), int(snap["day"]))
+    except (KeyError, TypeError, ValueError):
+        return _save_name_cache["latest"]
+    best = None
+    for name, d in _save_name_cache["files"]:
+        if d <= now and (best is None or d > best[1]):
+            best = (name, d)
+    # an autosave more than two game years old is from another save (or this one is older than any autosave)
+    if not best or (now[0] - best[1][0]) * 12 + (now[1] - best[1][1]) > 24:
+        return _save_name_cache["latest"]
+    return best[0]
+
+
 def api_overview(q: dict) -> dict:
     # no database file yet (the collector creates it at the first snapshot) or no snapshot: the page shows the
     # checklist instead of the dashboard. Must not raise: a 503 here hid the checklist behind "server unreachable"
@@ -287,7 +349,7 @@ def api_overview(q: dict) -> dict:
         except ValueError:
             game["reloads"] = []
     return {"snapshot": snap, "finance": fin, "company": comp, "vehicles": veh, "alerts": alerts, "errors": errors,
-            "game": game, "balance_prev": prev, "lang": (game or {}).get("lang"), "version": VERSION, "camera": camera,
+            "game": game, "balance_prev": prev, "save_name": _save_name(snap), "lang": (game or {}).get("lang"), "version": VERSION, "camera": camera,
             "live": {"fresh": live["fresh"], "age_s": live["age_s"], "offline": offline, "selected": _selected_game["gid"] is not None,
                      "has_other": (one("SELECT COUNT(*) n FROM game") or {}).get("n", 0) > 1},
             "collector_errors": _collector_errors(),

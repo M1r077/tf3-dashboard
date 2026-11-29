@@ -218,7 +218,7 @@
             const right = u.bbox.left + u.bbox.width;
             const bx = (s.axis === "right") ? Math.min(u.width * dpr - tw - 2, right + 4 * dpr) : Math.max(u.bbox.left, right - tw - 4 * dpr);
             ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(x, y, 3.5 * dpr, 0, 7); ctx.fill();
-            ctx.fillStyle = "rgba(15,20,25,.88)"; ctx.fillRect(bx, by, tw, th); ctx.fillStyle = s.color; ctx.fillText(txt, bx + 4 * dpr, by + th / 2);
+            ctx.fillStyle = css("--tipbg") || "rgba(15,20,25,.88)"; ctx.fillRect(bx, by, tw, th); ctx.fillStyle = s.color; ctx.fillText(txt, bx + 4 * dpr, by + th / 2);
           });
           ctx.restore();
         },

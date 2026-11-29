@@ -10,12 +10,23 @@
   --charth: 200px;      /* default chart height (charts.js reads it) */
   --barh: 10px;         /* gauge bar height */
   color-scheme: dark;   /* native scrollbars, selects and checkboxes follow the dark theme (no white scrollbars) */
+  --sel: #22303c; --hover2: #1b2630; --tipbg: rgba(15,20,25,.95); --scroll: #3a4656; --scroll-h: #4f5d70;
+  --pos: #8ab4f8; --neg: #f08080;
 }
-* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #3a4656 transparent; }
+/* light theme (settings > Appearance: light, or auto with a light system setting); <html data-theme> is set before
+   the first paint by the inline script in index.html. The map keeps its own colours. */
+:root[data-theme="light"] {
+  --bg: #f3f5f8; --panel: #ffffff; --panel2: #eef1f5; --border: #d5dce5; --text: #1b2430; --muted: #5f6b7a;
+  --accent: #2f7272; --accent2: #c01f55; --ok: #1f8a35; --warn: #b07a10; --bad: #d1302a; --info: #1f6fd1;
+  --sel: #dceaea; --hover2: #e6f0f0; --tipbg: rgba(255,255,255,.97); --scroll: #b8c2cf; --scroll-h: #97a3b3;
+  --pos: #1f6fd1; --neg: #c0392b;
+  color-scheme: light;
+}
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--scroll) transparent; }
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #3a4656; border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: #4f5d70; }
+::-webkit-scrollbar-thumb { background: var(--scroll); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--scroll-h); }
 ::-webkit-scrollbar-corner { background: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: var(--fs)/1.4 var(--font); height: 100%; }
 body { display: flex; flex-direction: column; min-height: 100vh; }
@@ -30,6 +41,11 @@ small { color: var(--muted); font-weight: normal; }
 .brand { font-size: 20px; font-weight: 700; letter-spacing: 1px; white-space: nowrap; }
 .brand span { color: var(--accent); font-weight: 300; }
 .brand small { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 6px; vertical-align: 2px; }
+/* the savegame's name (from the game's autosaves), between the title and the speed controls */
+.savename { display: flex; align-items: center; gap: 6px; min-width: 0; padding-left: 14px; border-left: 1px solid var(--border); font-size: 17px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.savename[hidden] { display: none; }
+.savename .ico { color: var(--accent); flex: none; }
+.savename span { overflow: hidden; text-overflow: ellipsis; }
 .vital { display: flex; gap: 10px; flex: 1; flex-wrap: wrap; }
 /* key figures: own full-width row under brand + controls, equal tiles that reflow (1 row on a wide screen,
    2-3 on a portrait monitor or a phone); labels, details and full numbers always visible, value scales with the width */
@@ -56,7 +72,7 @@ small { color: var(--muted); font-weight: normal; }
 .dot.dead { background: var(--bad); }
 .pos { color: var(--ok); } .neg { color: var(--bad); }
 /* money: the game's own colours for amounts (Finances window: income blue, expenses salmon) */
-.mpos { color: #8ab4f8; } .mneg { color: #f08080; }
+.mpos { color: var(--pos); } .mneg { color: var(--neg); }
 
 /* ---------------- tabs */
 /* the tab strip scrolls sideways on a narrow window instead of wrapping onto a second row */
@@ -164,7 +180,7 @@ table.data.compact th, table.data.compact td { padding: 4px 8px; font-size: 12px
 .cmdhint { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; margin: 4px 0 6px; }
 .cmdhint .ico { color: var(--warn, #e0a800); }
 .maplegend { position: absolute; right: 10px; top: 10px; background: rgba(15,20,25,.9); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
-.chart-tip { position: fixed; z-index: 50; pointer-events: none; background: rgba(15,20,25,.96); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: 12px; line-height: 1.5; display: none; }
+.chart-tip { position: fixed; z-index: 50; pointer-events: none; background: var(--tipbg); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: 12px; line-height: 1.5; display: none; }
 .chart-tip .t { color: var(--muted); margin-bottom: 2px; }
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
 .card h2 { margin: 0 0 10px; font-size: 14px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); display: flex; gap: 8px; align-items: baseline; }
@@ -186,7 +202,7 @@ body.layout-edit .mapcard .panel-tools { position: absolute; left: 8px; right: 8
 .mapruler .r i { display: inline-block; width: 10px; height: 3px; flex: none; align-self: center; border-radius: 1px; }
 .mapruler .r b { color: #fff; font-weight: 600; font-size: 13px; min-width: 64px; }
 .mapruler .r b.up { color: #f08080; } .mapruler .r b.down { color: #9ad39a; }
-.tip { position: absolute; pointer-events: none; background: rgba(15,20,25,.95); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 12px; display: none; max-width: 320px; }
+.tip { position: absolute; pointer-events: none; background: var(--tipbg); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; font-size: 12px; display: none; max-width: 320px; }
 /* cargo figures in the map tooltip: label column, then icon+figure pairs aligned on a baseline */
 .tipcargo { margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; }
 .tipcargo .tr { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }
@@ -224,7 +240,7 @@ table.data th.dropafter { box-shadow: inset -3px 0 0 var(--accent); }
 table.data.resizing { user-select: none; cursor: col-resize; }
 table.data td { overflow: hidden; text-overflow: ellipsis; }
 table.data tbody tr:hover { background: var(--panel2); }
-table.data tbody tr.sel { background: #22303c; outline: 1px solid var(--accent); }
+table.data tbody tr.sel { background: var(--sel); outline: 1px solid var(--accent); }
 table.data tr.clickable { cursor: pointer; }
 /* links between sheets (vehicle -> its line...) */
 a.goto { color: var(--accent); cursor: pointer; text-decoration: none; border-bottom: 1px dotted var(--accent); }
@@ -233,12 +249,12 @@ a.goto:hover { border-bottom-style: solid; }
 table.data th.act, table.data td.act { position: sticky; right: 0; background: var(--panel); text-align: right; padding-left: 6px; padding-right: 8px; box-shadow: -8px 0 8px -8px rgba(0,0,0,.6); }
 table.data th.act { background: var(--panel2); z-index: 3; }
 table.data tbody tr:hover td.act { background: var(--panel2); }
-table.data tbody tr.sel td.act { background: #22303c; }
+table.data tbody tr.sel td.act { background: var(--sel); }
 /* columns pinned on the left (cols[].sticky); JS sets the left offsets from the rendered widths */
 table.data th.stick, table.data td.stick { position: sticky; left: 0; background: var(--panel); z-index: 1; }
 table.data th.stick { background: var(--panel2); z-index: 3; }
 table.data tbody tr:hover td.stick { background: var(--panel2); }
-table.data tbody tr.sel td.stick { background: #22303c; }
+table.data tbody tr.sel td.stick { background: var(--sel); }
 table.data .stick-last { box-shadow: 8px 0 8px -8px rgba(0,0,0,.6); }
 table.data td.wrap { white-space: normal; }
 /* industries: inputs and outputs stack one cargo per line inside their cell (a cargo is icon + bar + figures), so the
@@ -315,7 +331,7 @@ body.layout-edit main { padding-bottom: 70px; }
 body.layout-edit .panels > .card { outline: 1px dashed var(--accent); outline-offset: 2px; cursor: default; }
 body.layout-edit .panels > .card.hidden-panel { display: none; }
 body.layout-edit .panels > .card.dragging { opacity: .4; }
-body.layout-edit .panels > .card.drag-over { outline: 2px solid var(--accent2); background: #1b2630; }
+body.layout-edit .panels > .card.drag-over { outline: 2px solid var(--accent2); background: var(--hover2); }
 body.layout-edit .panels > .card.resizing { outline: 2px solid var(--accent); user-select: none; }
 body.layout-edit .panels > .card > *:not(.panel-tools):not(.rz):not(.rz-ghost) { pointer-events: none; }
 body.layout-edit .panels > .card > h2 { display: none; }
@@ -342,7 +358,7 @@ body.layout-edit .panels > .card.tablecard, body.layout-edit .panels > .card.sti
 .rz-se { right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; z-index: 6; }
 .rz-se::after { content: ""; position: absolute; right: 6px; bottom: 6px; width: 8px; height: 8px; border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); }
 .rz-e:hover, .rz-s:hover, .rz-w:hover, .rz-n:hover { background: rgba(79,138,138,.25); }
-.rz-ghost { position: absolute; right: 10px; bottom: 10px; background: rgba(15,20,25,.95); border: 1px solid var(--accent); border-radius: 6px; padding: 3px 8px; font-family: var(--mono); font-size: 12px; color: var(--text); pointer-events: none; z-index: 7; }
+.rz-ghost { position: absolute; right: 10px; bottom: 10px; background: var(--tipbg); border: 1px solid var(--accent); border-radius: 6px; padding: 3px 8px; font-family: var(--mono); font-size: 12px; color: var(--text); pointer-events: none; z-index: 7; }
 #layout-bar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; align-items: center; gap: 12px; padding: 10px 18px; background: var(--panel); border-top: 1px solid var(--accent); box-shadow: 0 -8px 30px rgba(0,0,0,.5); }
 body.layout-edit #layout-bar { display: flex; }
 #layout-bar .hintt { color: var(--muted); font-size: 13px; }

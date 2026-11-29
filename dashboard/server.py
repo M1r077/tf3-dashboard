@@ -311,7 +311,7 @@ def _guess_save_name(snap: dict) -> str | None:
 
 def _zstd_reader(path: Path):
     """A binary stream of the decompressed .sav, and a close function; None when no zstd is available (Python
-    3.14+ has it built in; the Windows bundle's 3.12 does not, then the zstd command is used if installed)."""
+    3.14+ has it built in, as the Windows release's bundled Python; older ones use the zstd command if installed)."""
     try:
         from compression import zstd as _z  # Python 3.14+
         f = _z.open(path, "rb")

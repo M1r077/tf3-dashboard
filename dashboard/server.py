@@ -249,8 +249,9 @@ def _not_wh(alias: str) -> str:
 #    "autosave_<save name>_<game date>.sav"; the latest one not after the current game date (and close to it) belongs
 #    to this game. Else the most recently written manual ("<name>.sav") or recovery save
 #    ("crash_<name>_<real date>_<time>.sav").
-_AUTOSAVE_RE = re.compile(r"^autosave_(.+)_(\d{4})-(\d{2})-(\d{2})\.sav$")
-_CRASHSAVE_RE = re.compile(r"^crash_(.+)_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.sav$")
+# a second autosave on the same game day gets "_2", "_3"... after the date
+_AUTOSAVE_RE = re.compile(r"^autosave_(.+)_(\d{4})-(\d{2})-(\d{2})(?:_\d+)?\.sav$")
+_CRASHSAVE_RE = re.compile(r"^crash_(.+)_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:_\d+)?\.sav$")
 _save_name_cache: dict = {"at": 0.0, "dir": None, "files": [], "latest": None}
 
 

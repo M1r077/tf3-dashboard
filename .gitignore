@@ -37,3 +37,5 @@ desktop.ini
 # your own music for the camera travelling (music/README.txt explains)
 music/*
 !music/README.txt
+
+.claude/launch.json

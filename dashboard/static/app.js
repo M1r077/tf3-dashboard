@@ -50,16 +50,19 @@
   const settings = Object.assign({}, DEFAULTS, (() => { try { return JSON.parse(localStorage.getItem("tf3.settings") || "{}"); } catch (e) { return {}; } })());
   // theme: dark (default), light, or auto = follow the system's light/dark setting live. <html data-theme> drives
   // the CSS variables; charts read those variables when they are built, so they are rebuilt on a change
-  const darkMq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  // auto = light only when the system says light (same test as the inline script in index.html): a browser with no
+  // preference stays dark, as the default
+  const lightMq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
   let appliedTheme = document.documentElement.dataset.theme || "dark";
   function applyTheme() {
-    const want = settings.theme === "light" ? "light" : settings.theme === "auto" ? (darkMq && !darkMq.matches ? "light" : "dark") : "dark";
+    const want = settings.theme === "light" ? "light" : settings.theme === "auto" ? (lightMq && lightMq.matches ? "light" : "dark") : "dark";
     $$("#set-theme button").forEach(b => b.classList.toggle("active", b.dataset.theme === (settings.theme || "dark")));
     if (want === appliedTheme) return;
     appliedTheme = want; document.documentElement.dataset.theme = want;
     try { refresh(true); } catch (e) { /* first call, before the pages exist */ }
   }
-  if (darkMq) darkMq.addEventListener("change", () => { if (settings.theme === "auto") applyTheme(); });
+  const onSystemTheme = () => { if (settings.theme === "auto") applyTheme(); };
+  if (lightMq) { if (lightMq.addEventListener) lightMq.addEventListener("change", onSystemTheme); else if (lightMq.addListener) lightMq.addListener(onSystemTheme); }  // addListener: Safari < 14
   function applySettings() {
     applyTheme();
     const root = document.documentElement.style;

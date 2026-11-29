@@ -413,7 +413,12 @@ class _SaveMatcher:
                 self.answer = None  # not saved yet (a new map): the guess answers
 
     def _holds(self, path: Path, names: tuple, need: int) -> bool | None:
-        r = _zstd_reader(path)
+        try:
+            r = _zstd_reader(path)
+        except Exception:
+            # cannot be opened (locked by the game or an antivirus, permissions): not this game for now. Cached as
+            # such, so the pass goes on to older files; a later write changes size/mtime and the file is read again
+            return False
         if r is None:
             return None
         stream, close = r

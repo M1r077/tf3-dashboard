@@ -215,6 +215,9 @@ The game's userdata folder is found in Steam's `userdata` folder or in `~/Librar
 - **Game closed?** The dashboard still works: it shows the last recorded situation of your save (an amber bar says
   so, commands are off) so you can plan the next session on the couch. With several saves in the database, pick the
   one to look at in Settings ▸ Savegames ("View"); the live game takes over again as soon as it writes.
+- **Top bar** — the name of the savegame you are playing, found in the game's save folder (needs Python 3.14, as
+  bundled in the Windows release, or the `zstd` program; nothing is shown when no save matches).
+- **Settings ▸ General ▸ Appearance** — Dark (default), Light or Auto (follows the system). The map keeps its colours.
 - Languages: English, French, German, Brazilian Portuguese, Russian, partial Chinese — follows the game language automatically.
 
 ## Configuration

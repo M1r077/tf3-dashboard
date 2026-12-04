@@ -2,7 +2,7 @@
 
 Mod revision and companion version are released together (see README, Install). Public notes on mod.io carry the latest entry only.
 
-## Companion, unreleased (mod revision 31, unchanged)
+## Companion 0.21.0 - 4 December 2026 (mod revision 31 unchanged)
 
 - Top bar: the name of the save you are playing now shows next to "TF3 Dashboard" (for example "Emerald Shores"). The mod does not export it, so the companion finds it in the game's save folder: it reads the saves in the background, newest first, until one holds this game's town names, which tells the save apart even when several saves start from the same map. Until then, and if no save matches, it takes the autosave whose game date is closest before the current one, else the most recent manual or recovery save. Each save takes about a second to read and does not hold up the dashboard. When no name can be found, nothing is shown. Reading the saves needs Python 3.14, or the `zstd` program on older Pythons.
 - Settings, General: new Appearance setting, Dark (default), Light or Auto (follows the system's light or dark mode). The map keeps its dark colours in the light theme.

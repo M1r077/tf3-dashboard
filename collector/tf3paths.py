@@ -700,7 +700,11 @@ def sync_warning(*paths: str | os.PathLike | None) -> list[str]:
 # messages here and the dashboard's checklist (through diag())
 
 def launcher_name() -> str:
-    return "run_dashboard.cmd" if sys.platform == "win32" else "run_dashboard.sh"
+    """The file the player starts: on macOS the README has them double-click the .command (same folder as
+    run_dashboard.sh, so "next to" hints stay right either way)."""
+    if sys.platform == "win32":
+        return "run_dashboard.cmd"
+    return "TF3 Dashboard.command" if sys.platform == "darwin" else "run_dashboard.sh"
 
 
 def move_to_hint() -> str:

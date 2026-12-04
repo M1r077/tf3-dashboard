@@ -239,6 +239,229 @@ def _not_wh(alias: str) -> str:
 
 
 # ---------------------------------------------------------------- API
+# savegame name for the top bar. The game does not give it to mods, so it is found in the save/ folder next to the
+# export folder, in two ways:
+# 1. sure: a background thread looks for the current game's town names inside the .sav files (zstd-compressed; the
+#    names are stored as plain UTF-8, generated per map). The newest file that holds them is this game's save.
+#    About 1 s per file, so it never runs in a request: each file is read once and the answer kept until it changes
+#    (in practice one new file per autosave or save).
+# 2. guess, until the scan has an answer (or when it cannot run: no zstd, no save yet): the game names its autosaves
+#    "autosave_<save name>_<game date>.sav"; the latest one not after the current game date (and close to it) belongs
+#    to this game. Else the most recently written manual ("<name>.sav") or recovery save
+#    ("crash_<name>_<real date>_<time>.sav").
+# a second autosave on the same game day gets "_2", "_3"... after the date
+_AUTOSAVE_RE = re.compile(r"^autosave_(.+)_(\d{4})-(\d{2})-(\d{2})(?:_\d+)?\.sav$")
+_CRASHSAVE_RE = re.compile(r"^crash_(.+)_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:_\d+)?\.sav$")
+_save_name_cache: dict = {"at": 0.0, "dir": None, "files": [], "latest": None}
+
+
+def _save_display_name(fname: str) -> str:
+    m = _AUTOSAVE_RE.match(fname) or _CRASHSAVE_RE.match(fname)
+    return m.group(1) if m else fname[:-4]
+
+
+def _save_dir() -> Path | None:
+    c = _save_name_cache
+    if time.time() - c["at"] > 30:  # the folder listing is cheap, but the overview is polled every few seconds
+        c["at"] = time.time()
+        try:
+            exp = tf3paths.export_dir()
+        except Exception:
+            exp = None
+        d = exp.parent / "save" if exp else None
+        c["dir"] = d if d and d.is_dir() else None
+        files, latest = [], None
+        if c["dir"]:
+            try:
+                for f in c["dir"].iterdir():
+                    if not f.name.endswith(".sav"):
+                        continue
+                    m = _AUTOSAVE_RE.match(f.name)
+                    if m:
+                        files.append((m.group(1), (int(m.group(2)), int(m.group(3)), int(m.group(4)))))
+                        continue
+                    try:
+                        mt = f.stat().st_mtime
+                    except OSError:
+                        continue
+                    if latest is None or mt > latest[1]:
+                        latest = (_save_display_name(f.name), mt)
+            except OSError:
+                files, latest = [], None
+        c["files"], c["latest"] = files, latest[0] if latest else None
+    return c["dir"]
+
+
+def _guess_save_name(snap: dict) -> str | None:
+    """Way 2 above: from the autosaves' game dates, else the last manual or recovery save (None: no save at all)."""
+    if not _save_dir():
+        return None
+    try:
+        now = (int(snap["year"]), int(snap["month"]), int(snap["day"]))
+    except (KeyError, TypeError, ValueError):
+        return _save_name_cache["latest"]
+    best = None
+    for name, d in _save_name_cache["files"]:
+        if d <= now and (best is None or d > best[1]):
+            best = (name, d)
+    # an autosave more than two game years old is from another save (or this one is older than any autosave)
+    if not best or (now[0] - best[1][0]) * 12 + (now[1] - best[1][1]) > 24:
+        return _save_name_cache["latest"]
+    return best[0]
+
+
+def _zstd_reader(path: Path):
+    """A binary stream of the decompressed .sav, and a close function; None when no zstd is available (Python
+    3.14+ has it built in, as the Windows release's bundled Python; older ones use the zstd command if installed)."""
+    try:
+        from compression import zstd as _z  # Python 3.14+
+        f = _z.open(path, "rb")
+        return f, f.close
+    except ImportError:
+        pass
+    exe = shutil.which("zstd")
+    if not exe:
+        return None
+    import subprocess
+    kw = {"creationflags": 0x08000000} if os.name == "nt" else {}  # CREATE_NO_WINDOW: no console flashing up
+    p = subprocess.Popen([exe, "-dc", "--", str(path)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, **kw)
+
+    def close():
+        try:
+            p.kill()
+        except OSError:
+            pass
+        p.wait()
+    return p.stdout, close
+
+
+class _SaveMatcher:
+    """Way 1 above. want() hands over the current game's town names; the thread scans newest-first and stops at the
+    first file holding enough of them. Results are kept per (file, size, mtime) for the current names."""
+    CHUNK = 4 << 20
+    PER_FILE_S = 60  # a damaged or huge file never blocks the queue for long
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.wake = threading.Event()
+        self.names: tuple = ()
+        self.need = 0
+        self.seen: dict = {}  # (path, size, mtime_ns) -> True / False (holds the names)
+        self.answer: str | None = None
+        self.thread: threading.Thread | None = None
+        self.available = True
+
+    def want(self, names: tuple) -> str | None:
+        with self.lock:
+            if names != self.names:
+                self.names, self.seen, self.answer = names, {}, None
+                # a few distinctive names: all of them for a map of one or two towns, else at least 3
+                self.need = len(names) if len(names) <= 2 else 3
+                self.wake.set()
+            if self.thread is None and names and self.available:
+                self.thread = threading.Thread(target=self._run, name="save-matcher", daemon=True)
+                self.thread.start()
+            return self.answer
+
+    def _run(self) -> None:
+        while True:
+            try:
+                self._pass()
+            except Exception as e:  # never let the thread die: the guess keeps working meanwhile
+                console.say(f"savegame name scan: {e}", "warn")
+            self.wake.wait(30)
+            self.wake.clear()
+
+    def _pass(self) -> None:
+        with self.lock:
+            names, need = self.names, self.need
+        d = _save_dir()
+        if not names or not d:
+            return
+        try:
+            files = sorted((f for f in d.iterdir() if f.name.endswith(".sav")), key=lambda f: f.stat().st_mtime, reverse=True)
+        except OSError:
+            return
+        for f in files:
+            try:
+                st = f.stat()
+            except OSError:
+                continue
+            key = (str(f), st.st_size, st.st_mtime_ns)
+            with self.lock:
+                if names != self.names:
+                    return  # the game changed meanwhile: start over on the next wake
+                known = self.seen.get(key)
+            if known is None:
+                if time.time() - st.st_mtime < 5:
+                    continue  # the game may still be writing it
+                known = self._holds(f, names, need)
+                if known is None:  # no zstd at all: stay on the guess, do not retry
+                    self.available = False
+                    return
+                with self.lock:
+                    if names != self.names:
+                        return
+                    self.seen[key] = known
+                time.sleep(0.2)  # leave the CPU to the game between two files
+            if known:
+                with self.lock:
+                    if names == self.names:
+                        self.answer = _save_display_name(f.name)
+                return
+        with self.lock:
+            if names == self.names:
+                self.answer = None  # not saved yet (a new map): the guess answers
+
+    def _holds(self, path: Path, names: tuple, need: int) -> bool | None:
+        try:
+            r = _zstd_reader(path)
+        except Exception:
+            # cannot be opened (locked by the game or an antivirus, permissions): not this game for now. Cached as
+            # such, so the pass goes on to older files; a later write changes size/mtime and the file is read again
+            return False
+        if r is None:
+            return None
+        stream, close = r
+        pats = [n.encode("utf-8") for n in names]
+        keep = max(len(p) for p in pats) - 1
+        found: set = set()
+        tail = b""
+        t0 = time.time()
+        try:
+            while time.time() - t0 < self.PER_FILE_S:
+                chunk = stream.read(self.CHUNK)
+                if not chunk:
+                    break
+                buf = tail + chunk
+                for p in pats:
+                    if p not in found and p in buf:
+                        found.add(p)
+                if len(found) >= need:
+                    return True
+                tail = buf[-keep:] if keep > 0 else b""
+        except Exception:
+            return False  # unreadable / not zstd: simply not this game
+        finally:
+            close()
+        return False
+
+
+_save_matcher = _SaveMatcher()
+
+
+def _save_name(gid: int, snap: dict) -> str | None:
+    """Name of the savegame shown: the scan's answer when it has one, the guess otherwise."""
+    try:
+        towns = rows("SELECT name FROM town WHERE game_id=? AND name IS NOT NULL", (gid,))
+    except sqlite3.Error:
+        towns = []
+    # the longest names are the most distinctive (short ones could appear inside other text by chance)
+    names = sorted({str(t["name"]) for t in towns if t["name"] and len(str(t["name"])) >= 4}, key=lambda n: (-len(n), n))[:6]
+    sure = _save_matcher.want(tuple(names)) if _save_dir() else None
+    return sure or _guess_save_name(snap)
+
+
 def api_overview(q: dict) -> dict:
     # no database file yet (the collector creates it at the first snapshot) or no snapshot: the page shows the
     # checklist instead of the dashboard. Must not raise: a 503 here hid the checklist behind "server unreachable"
@@ -287,7 +510,7 @@ def api_overview(q: dict) -> dict:
         except ValueError:
             game["reloads"] = []
     return {"snapshot": snap, "finance": fin, "company": comp, "vehicles": veh, "alerts": alerts, "errors": errors,
-            "game": game, "balance_prev": prev, "lang": (game or {}).get("lang"), "version": VERSION, "camera": camera,
+            "game": game, "balance_prev": prev, "save_name": _save_name(gid, snap), "lang": (game or {}).get("lang"), "version": VERSION, "camera": camera,
             "live": {"fresh": live["fresh"], "age_s": live["age_s"], "offline": offline, "selected": _selected_game["gid"] is not None,
                      "has_other": (one("SELECT COUNT(*) n FROM game") or {}).get("n", 0) > 1},
             "collector_errors": _collector_errors(),

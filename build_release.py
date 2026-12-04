@@ -32,12 +32,12 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "collector"))
 import tf3paths  # noqa: E402
 
-PYVER = "3.12.10"
+PYVER = "3.14.10"  # 3.14+: compression.zstd, used to read the savegame names (server.py)
 PYZIP = f"python-{PYVER}-embed-amd64.zip"
 PYURL = f"https://www.python.org/ftp/python/{PYVER}/{PYZIP}"
-# checksum published by python.org for PYZIP (release page / api/v2/downloads/release_file; only MD5 is published for
-# this file). Checked on the download and on the cached copy before it goes into the release; update with PYVER.
-PYZIP_MD5 = "fe8ef205f2e9c3ba44d0cf9954e1abd3"
+# checksum published by python.org for PYZIP (release page / api/v2/downloads/release_file, sha256_sum). Checked on
+# the download and on the cached copy before it goes into the release; update with PYVER.
+PYZIP_SHA256 = "90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159"
 OUT = ROOT / "release"
 TOP = "TF3-Dashboard"                      # top folder inside the companion archives
 MOD = ROOT / "mod" / "tf3_dashboard_export"
@@ -120,8 +120,8 @@ def _mode(arcname: str) -> int:
     return 0o755 if arcname.endswith((".sh", ".command")) else 0o644
 
 
-def _md5(p: Path) -> str:
-    return hashlib.md5(p.read_bytes(), usedforsecurity=False).hexdigest()
+def _sha256(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
 def python_embedded() -> Path:
@@ -132,12 +132,12 @@ def python_embedded() -> Path:
         tmp = cached.with_suffix(".part")
         with urllib.request.urlopen(PYURL, timeout=60) as r, open(tmp, "wb") as f:
             f.write(r.read())
-        if _md5(tmp) != PYZIP_MD5:
+        if _sha256(tmp) != PYZIP_SHA256:
             tmp.unlink()
-            sys.exit(f"[build] {PYZIP}: checksum mismatch with python.org's published MD5, download discarded")
+            sys.exit(f"[build] {PYZIP}: checksum mismatch with python.org's published SHA-256, download discarded")
         tmp.replace(cached)
-    elif _md5(cached) != PYZIP_MD5:
-        sys.exit(f"[build] {cached}: checksum mismatch with python.org's published MD5; delete it to download again")
+    elif _sha256(cached) != PYZIP_SHA256:
+        sys.exit(f"[build] {cached}: checksum mismatch with python.org's published SHA-256; delete it to download again")
     return cached
 
 
@@ -152,7 +152,7 @@ def build_windows(version: str) -> Path:
     dist = OUT / f"TF3-Dashboard-{version}-windows.zip"
     pyzip = python_embedded()
     with zipfile.ZipFile(dist, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
-        # the embeddable build ships python312.zip (stdlib) + python312._pth; nothing else is needed (no pip)
+        # the embeddable build ships python314.zip (stdlib) + python314._pth; nothing else is needed (no pip)
         with zipfile.ZipFile(pyzip) as py:
             for info in py.infolist():
                 if not info.is_dir():

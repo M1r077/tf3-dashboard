@@ -42,13 +42,29 @@
   // sizes (px): icons, text, table row padding, gap between cards, card corner radius, default chart height, gauge bar
   // height, map marker base size (marker was tied to the icon size before 0.7.2: a missing value falls back to it)
   // smooth: vehicles glide along their line between two samples (costs a few ms per frame in the browser; off by default)
-  const DEFAULTS = { ico: 28, fs: 14, rowpad: 6, gap: 14, radius: 10, charth: 200, barh: 10, marker: null, refresh: 3, history: 400, balYears: 5, finance: true, keys: true, clock: false, smooth: false, defaultTab: "overview", range: "1gy" };
+  const DEFAULTS = { ico: 28, fs: 14, rowpad: 6, gap: 14, radius: 10, charth: 200, barh: 10, marker: null, refresh: 3, history: 400, balYears: 5, finance: true, keys: true, clock: false, smooth: false, defaultTab: "overview", range: "1gy", theme: "dark" };
   const SIZE_KEYS = ["ico", "fs", "rowpad", "gap", "radius", "charth", "barh", "marker"];
   // one range per question: since the game was set running, the last month played, this year, the trend, everything
   const RANGES = ["run", "1gm", "1gy", "5gy", "all"];
   const RANGE_ALIASES = { "5m": "1gm", "10m": "1gm", "15m": "1gm", "20m": "1gm", "30m": "1gm", "45m": "1gm", "1h": "1gy", "6gm": "1gy" };  // earlier versions
   const settings = Object.assign({}, DEFAULTS, (() => { try { return JSON.parse(localStorage.getItem("tf3.settings") || "{}"); } catch (e) { return {}; } })());
+  // theme: dark (default), light, or auto = follow the system's light/dark setting live. <html data-theme> drives
+  // the CSS variables; charts read those variables when they are built, so they are rebuilt on a change
+  // auto = light only when the system says light (same test as the inline script in index.html): a browser with no
+  // preference stays dark, as the default
+  const lightMq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+  let appliedTheme = document.documentElement.dataset.theme || "dark";
+  function applyTheme() {
+    const want = settings.theme === "light" ? "light" : settings.theme === "auto" ? (lightMq && lightMq.matches ? "light" : "dark") : "dark";
+    $$("#set-theme button").forEach(b => b.classList.toggle("active", b.dataset.theme === (settings.theme || "dark")));
+    if (want === appliedTheme) return;
+    appliedTheme = want; document.documentElement.dataset.theme = want;
+    try { refresh(true); } catch (e) { /* first call, before the pages exist */ }
+  }
+  const onSystemTheme = () => { if (settings.theme === "auto") applyTheme(); };
+  if (lightMq) { if (lightMq.addEventListener) lightMq.addEventListener("change", onSystemTheme); else if (lightMq.addListener) lightMq.addListener(onSystemTheme); }  // addListener: Safari < 14
   function applySettings() {
+    applyTheme();
     const root = document.documentElement.style;
     if (settings.marker == null) settings.marker = settings.ico;
     root.setProperty("--isz", settings.ico + "px"); root.setProperty("--fs", settings.fs + "px"); root.setProperty("--rowpad", settings.rowpad + "px");
@@ -88,6 +104,7 @@
   $("#set-keys").addEventListener("change", e => { settings.keys = e.target.checked; applySettings(); });
   $("#set-clock").addEventListener("change", e => { settings.clock = e.target.checked; applySettings(); refresh(true); });
   $("#set-smooth").addEventListener("change", e => { settings.smooth = e.target.checked; applySettings(); });
+  $$("#set-theme button").forEach(b => b.addEventListener("click", () => { settings.theme = b.dataset.theme; applySettings(); }));
   $("#set-default-tab").addEventListener("change", e => { settings.defaultTab = e.target.value; applySettings(); });
   $("#set-reset").addEventListener("click", () => { Object.assign(settings, DEFAULTS); localStorage.removeItem("tf3.lang"); setLang(pickLang(), false); applySettings(); refresh(true); });
 
@@ -706,6 +723,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     const o = await api("/api/overview");
     const dot = $("#st-dot"), txt = $("#st-text");
     if (o.version) $("#brand-ver").textContent = o.version;
+    const saveEl = $("#brand-save"); saveEl.hidden = !o.save_name; saveEl.title = t("save_name_tip"); $("span", saveEl).textContent = o.save_name || "";
     if (o.empty) { dot.className = "dot dead"; txt.textContent = t("empty_db"); document.body.classList.remove("quiet"); updateCmdUi(null); renderOffline(null); renderCollectorErrors(o); await renderSetup(); return null; }
     $("#setup-card").style.display = "none";
     // another savegame started writing (new map, or an older save loaded) while the page stayed open: everything

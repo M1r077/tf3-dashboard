@@ -7,10 +7,13 @@
 <link rel="icon" href="icons/veh_train.png">
 <link rel="stylesheet" href="vendor/uPlot.min.css">
 <link rel="stylesheet" href="style.css">
+<!-- theme before the first paint (no dark flash for a light setting); app.js keeps it in step afterwards -->
+<script>try { var th = (JSON.parse(localStorage.getItem("tf3.settings") || "{}").theme) || "dark"; if (th === "auto") th = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark"; document.documentElement.dataset.theme = th === "light" ? "light" : "dark"; } catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
 </head>
 <body>
 <header id="topbar">
   <div class="brand"><i class="ico" data-ico="veh_train"></i>TF3 <span>Dashboard</span><small id="brand-ver"></small></div>
+  <div id="brand-save" class="savename" hidden><i class="ico sm" data-ico="save"></i><span></span></div>
   <div id="vital" class="vital">
     <div class="kpi"><div class="k"><i class="ico sm" data-ico="calendar"></i><span data-i18n="kpi_date"></span></div><div class="v" id="k-date">–</div><div class="s" id="k-speed"></div></div>
     <div class="kpi wide"><div class="k"><i class="ico sm" data-ico="vehicles"></i><span data-i18n="kpi_vehicles"></span></div><div class="v" id="k-veh">–</div><div class="s" id="k-veh-detail"></div></div>
@@ -69,6 +72,8 @@
         <select id="lang"><option value="auto" data-i18n="lang_auto"></option><option value="fr">Français</option><option value="en">English</option><option value="de">Deutsch</option><option value="pt">Português (Brasil)</option><option value="ru">Русский</option><option value="zh">中文（部分）</option></select></div>
       <div class="setrow"><span class="lbl" data-i18n="set_default_tab"></span>
         <select id="set-default-tab"><option value="overview" data-i18n="tab_overview"></option><option value="vehicles" data-i18n="tab_vehicles"></option><option value="lines" data-i18n="tab_lines"></option><option value="map" data-i18n="tab_map"></option></select></div>
+      <div class="setrow"><span class="lbl" data-i18n="set_theme"></span>
+        <span class="seg" id="set-theme"><button data-theme="dark" data-i18n="theme_dark"></button><button data-theme="light" data-i18n="theme_light"></button><button data-theme="auto" data-i18n="theme_auto"></button></span></div>
       <div class="setrow"><span class="lbl" data-i18n="set_refresh"></span>
         <span class="rng"><input type="range" id="set-refresh" min="1" max="15" step="1"><span class="val" id="set-refresh-val"></span></span></div>
       <div class="setrow"><span class="lbl" data-i18n="set_history"></span>

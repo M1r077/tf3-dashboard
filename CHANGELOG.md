@@ -2,6 +2,12 @@
 
 Mod revision and companion version are released together (see README, Install). Public notes on mod.io carry the latest entry only.
 
+## Companion, unreleased (mod revision 31, unchanged)
+
+- Top bar: the name of the save you are playing now shows next to "TF3 Dashboard" (for example "Emerald Shores"). The mod does not export it, so the companion finds it in the game's save folder: it reads the saves in the background, newest first, until one holds this game's town names, which tells the save apart even when several saves start from the same map. Until then, and if no save matches, it takes the autosave whose game date is closest before the current one, else the most recent manual or recovery save. Each save takes about a second to read and does not hold up the dashboard. When no name can be found, nothing is shown. Reading the saves needs Python 3.14, or the `zstd` program on older Pythons.
+- Settings, General: new Appearance setting, Dark (default), Light or Auto (follows the system's light or dark mode). The map keeps its dark colours in the light theme.
+- Windows release: the bundled Python is now 3.14.10 (was 3.12.10), needed to read the saves.
+
 ## Companion 0.20.1 - 17 November 2026 (mod revision 31)
 
 - Lighter journal export. The [mod](https://mod.io/g/transportfever3/m/second-screen-dashboard) wrote each line's finance charts as one small table per point; mod revision 31 writes each chart as two comma-joined strings (dates, amounts). On a 156-line save the journal file went from 2.7 MB to 0.9 MB and the longest frame spent writing it from 323 ms to 88-126 ms (measured 17 November 2026, one session each, same save), so the hitch every time the journal is written is much shorter. Nothing changes on screen.

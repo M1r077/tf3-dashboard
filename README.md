@@ -120,7 +120,7 @@ the terrain files (`tf3dash_height_*`, ~1 MB each) once it has the relief, and r
 `towns_industries` and `dashboard_export`. The mod removes its old `towns_industries` files at start too.
 
 Running from source instead of the release archive: you need Python 3.10+ on the PATH (Windows:
-`winget install Python.Python.3.12`; Linux: the distribution's `python3`; macOS: see Install on macOS). No pip, no venv, no packages.
+`winget install Python.Python.3.14`; Linux: the distribution's `python3`; macOS: see Install on macOS). No pip, no venv, no packages.
 
 ### Remote control (optional)
 

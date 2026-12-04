@@ -4,10 +4,12 @@
                                          .cmd launchers with CRLF line endings
   TF3-Dashboard-<version>-linux.tar.gz   companion without Python (every distro ships 3.10+), .sh launchers with LF
                                          line endings and the executable bit (zip loses it with many unpackers)
+  TF3-Dashboard-<version>-macos.tar.gz   companion without Python (the player installs Python 3.10+ once, see README),
+                                         the .sh launchers + "TF3 Dashboard.command" to start it from Finder
   tf3_dashboard_export-rev<N>.zip        the mod, for manual installation outside mod.io
 
-Usage: python build_release.py [--targets windows,linux,mod]
-OR (on mac): python3 build_release.py [--targets windows,linux,mod]
+Usage: python build_release.py [--targets windows,linux,mac,mod]
+OR (on mac): python3 build_release.py [--targets windows,linux,mac,mod]
 The version is VERSION = "x.y.z" in dashboard/server.py (bump it there first), the mod revision is "revision" in
 mod/tf3_dashboard_export/mod.json. The Python embeddable package is downloaded once into release/cache/.
 Stdlib only.
@@ -37,7 +39,7 @@ PYURL = f"https://www.python.org/ftp/python/{PYVER}/{PYZIP}"
 # the download and on the cached copy before it goes into the release; update with PYVER.
 PYZIP_SHA256 = "90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159"
 OUT = ROOT / "release"
-TOP = "TF3-Dashboard"                      # top folder inside both companion archives
+TOP = "TF3-Dashboard"                      # top folder inside the companion archives
 MOD = ROOT / "mod" / "tf3_dashboard_export"
 
 COMMON_ROOT_FILES = ["launch.py", "README.md", "LICENSE", "config.example.json",
@@ -45,6 +47,7 @@ COMMON_ROOT_FILES = ["launch.py", "README.md", "LICENSE", "config.example.json",
 PLATFORM_FILES = {  # launchers per platform (repository path)
     "windows": ["run_dashboard.cmd", "_collector.cmd", "_server.cmd", "_python.cmd", "collector/run_collector.cmd"],
     "linux": ["run_dashboard.sh", "_python.sh", "collector/run_collector.sh"],
+    "mac": ["run_dashboard.sh", "_python.sh", "collector/run_collector.sh", "TF3 Dashboard.command"],
 }
 # never shipped: developer-only docs, the mod.io entry id (private to the author: the Mod Hub would try to *update*
 # that entry instead of creating a new one), the icons extracted from the developer's own game
@@ -106,7 +109,7 @@ def _content(src: Path) -> bytes:
     """File bytes; launchers get the line endings their shell needs whatever the working copy has (cmd.exe fails
     with "The system cannot find the batch label specified" on LF, sh fails on CRLF)."""
     data = src.read_bytes()
-    if src.suffix in (".cmd", ".sh"):
+    if src.suffix in (".cmd", ".sh", ".command"):
         data = data.replace(b"\r\n", b"\n")
         if src.suffix == ".cmd":
             data = data.replace(b"\n", b"\r\n")
@@ -114,7 +117,7 @@ def _content(src: Path) -> bytes:
 
 
 def _mode(arcname: str) -> int:
-    return 0o755 if arcname.endswith(".sh") else 0o644
+    return 0o755 if arcname.endswith((".sh", ".command")) else 0o644
 
 
 def _sha256(p: Path) -> str:
@@ -161,8 +164,10 @@ def build_windows(version: str) -> Path:
     return dist
 
 
-def build_linux(version: str) -> Path:
-    dist = OUT / f"TF3-Dashboard-{version}-linux.tar.gz"
+def build_linux(version: str, platform: str = "linux", label: str = "linux") -> Path:
+    """Also the macOS archive (platform "mac"): same .sh launchers, plus a .command file Finder opens in Terminal.
+    tar keeps the executable bit; Archive Utility (double-click in Finder) keeps it too."""
+    dist = OUT / f"TF3-Dashboard-{version}-{label}.tar.gz"
 
     def info(name: str, size: int, mtime: float, mode: int, kind=tarfile.REGTYPE) -> tarfile.TarInfo:
         ti = tarfile.TarInfo(name)
@@ -172,7 +177,7 @@ def build_linux(version: str) -> Path:
 
     with tarfile.open(dist, "w:gz", format=tarfile.PAX_FORMAT) as t:
         t.addfile(info(TOP, 0, time.time(), 0o755, tarfile.DIRTYPE))
-        for src, rel in companion_files("linux"):
+        for src, rel in companion_files(platform):
             data = _content(src)
             t.addfile(info(f"{TOP}/{rel}", len(data), src.stat().st_mtime, _mode(rel)), io.BytesIO(data))
         t.addfile(info(f"{TOP}/db", 0, time.time(), 0o755, tarfile.DIRTYPE))
@@ -195,12 +200,12 @@ def build_mod() -> Path:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--targets", default="windows,linux,mod", help="comma-separated subset of windows,linux,mod")
+    ap.add_argument("--targets", default="windows,linux,mac,mod", help="comma-separated subset of windows,linux,mac,mod")
     ap.add_argument("--skip-checks", action="store_true",
                     help="build without the checks (migrate_check.py needs the old databases test/real.db, test/test.db)")
     a = ap.parse_args(argv)
     targets = {x.strip() for x in a.targets.split(",") if x.strip()}
-    unknown = targets - {"windows", "linux", "mod"}
+    unknown = targets - {"windows", "linux", "mac", "mod"}
     if unknown:
         ap.error(f"unknown target(s): {', '.join(sorted(unknown))}")
     version = tf3paths.version()
@@ -210,7 +215,7 @@ def main(argv=None) -> int:
     print(f"[build] version {version}")
     if a.skip_checks:
         print("[build] checks skipped (--skip-checks): not for a published release")
-    elif targets & {"windows", "linux"} and not checks():
+    elif targets & {"windows", "linux", "mac"} and not checks():
         return 1
     OUT.mkdir(exist_ok=True)
     built = []
@@ -218,6 +223,8 @@ def main(argv=None) -> int:
         built.append(build_windows(version))
     if "linux" in targets:
         built.append(build_linux(version))
+    if "mac" in targets:
+        built.append(build_linux(version, "mac", "macos"))
     if "mod" in targets:
         built.append(build_mod())
     print("[build] done:")

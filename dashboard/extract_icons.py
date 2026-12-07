@@ -442,7 +442,12 @@ def extract(game: Path, out: Path) -> int:
 # Output: icons/vehicles/<category>/<model stem>.png (+ _manifest.json listing what exists), keyed by the
 # model resource name without extension: "vehicle/train/alco_hh600.mdl" -> "train/alco_hh600".
 # The game itself has no icon for private cars (the "car" category), they are skipped.
+# Large pictures (detail pane): the medium side view "icon_small@2x" (208x112), saved as <stem>@lg.png and listed
+# in _manifest_lg.json. Not the best the game has: the shop picture "_store" (313x230) would make the folder about
+# 30 times bigger (measured on the base game: 15 MB and 2 s for icon_small, 490 MB and 48 s for _store, before any
+# vehicle mods), for a picture shown 40-60 px high.
 ICON_SUFFIX = "_icon20@2x.tga"
+LG_SUFFIX = "_icon_small@2x.tga"
 VEH_CATS = ("bus", "truck", "tram", "train", "waggon", "plane", "helicopter", "zeppelin", "ship")
 
 
@@ -504,30 +509,48 @@ def extract_vehicles(game: Path, out: Path) -> int:
     vout = out / "vehicles"
     vout.mkdir(exist_ok=True)
     manifest: dict[str, str] = {}  # "train/alco_hh600" -> "train/alco_hh600.png"
+    large: dict[str, str] = {}  # same keys, "train/alco_hh600@lg.png", when the model has an icon_small
 
-    def save(key: str, data: bytes) -> None:
+    def progress(label: str) -> None:
+        print(f"\r  vehicle icons: {len(manifest)} ({label})", end="", flush=True)
+
+    def save(key: str, data: bytes, lg: bytes | None = None) -> None:
         cat, stem = key.split("/", 1)
         (vout / cat).mkdir(exist_ok=True)
         to_png(data).save(vout / cat / f"{stem}.png")
         manifest[key] = f"{cat}/{stem}.png"
+        if lg:
+            try:
+                to_png(lg).save(vout / cat / f"{stem}@lg.png")
+                large[key] = f"{cat}/{stem}@lg.png"
+            except ValueError:
+                pass
+        if len(manifest) % 20 == 0:
+            progress(cat)
+
+    def lg_in(c: zipfile.ZipFile, names: set, path: str) -> bytes | None:
+        q = path[: -len(ICON_SUFFIX)] + LG_SUFFIX
+        return c.read(q) if q in names else None
 
     # base game: base/content/vehicle/<cat>/<model>.zip
     for cat in VEH_CATS:
         for z in sorted((game / "base" / "content" / "vehicle" / cat).glob("*.zip")):
             try:
                 with zipfile.ZipFile(z) as c:
+                    names = set(c.namelist())
                     for key, path in _vehicle_icons_in_zip(c, "").items():
-                        save(f"{cat}/{key.split('/', 1)[1]}", c.read(path))
+                        save(f"{cat}/{key.split('/', 1)[1]}", c.read(path), lg_in(c, names, path))
             except zipfile.BadZipFile:
                 print("bad zip:", z, file=sys.stderr)
     # DLCs: dlcs/<dlc>/content/vehicle.zip with paths vehicle/<cat>/<folder>/icons/...
     for z in sorted((game / "dlcs").glob("*/content/vehicle.zip")):
         try:
             with zipfile.ZipFile(z) as c:
+                names = set(c.namelist())
                 for key, path in _vehicle_icons_in_zip(c, "vehicle/").items():
                     if key.startswith("/"):
                         continue
-                    save(key, c.read(path))
+                    save(key, c.read(path), lg_in(c, names, path))
         except zipfile.BadZipFile:
             print("bad zip:", z, file=sys.stderr)
     # mods (mod.io downloads, the game's mods/ folder, userdata mods and staging_area): loose files, any layout.
@@ -551,14 +574,18 @@ def extract_vehicles(game: Path, out: Path) -> int:
                 if key in manifest:
                     continue
                 try:
-                    save(key, (Path(dirpath) / f).read_bytes())
+                    lgf = Path(dirpath) / (f[: -len(ICON_SUFFIX)] + LG_SUFFIX)
+                    save(key, (Path(dirpath) / f).read_bytes(), lgf.read_bytes() if lgf.is_file() else None)
                     nmod += 1
                 except (OSError, ValueError) as e:
                     print("bad icon:", Path(dirpath) / f, e, file=sys.stderr)
+    progress("done")
+    print()
     if nmod:
         print(f"{nmod} vehicle icons from mods")
     (vout / "_manifest.json").write_text(json.dumps(dict(sorted(manifest.items())), indent=0), encoding="utf-8")
-    print(f"{len(manifest)} vehicle icons -> {vout}")
+    (vout / "_manifest_lg.json").write_text(json.dumps(dict(sorted(large.items())), indent=0), encoding="utf-8")
+    print(f"{len(manifest)} vehicle icons ({len(large)} large) -> {vout}")
     return len(manifest)
 
 

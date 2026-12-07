@@ -255,6 +255,8 @@
   // Real model icons (colored side views extracted from the game, see extract_icons.py): icons/vehicles/<cat>/<stem>.png.
   // The manifest lists what exists; unknown models (mods) fall back to the generic type glyph.
   const VEH_MANIFEST = { map: null, loading: fetch("icons/vehicles/_manifest.json").then(r => r.ok ? r.json() : {}).catch(() => ({})).then(m => { VEH_MANIFEST.map = m; }) };
+  // sharper 208x112 side views for the large consist (extractor 0.22.0); missing ones fall back to the small icon
+  const VEH_LG = { map: {} }; fetch("icons/vehicles/_manifest_lg.json").then(r => r.ok ? r.json() : {}).catch(() => ({})).then(m => { VEH_LG.map = m; });
   const modelFile = (key) => {
     const m = VEH_MANIFEST.map; if (!m || !key) return null; const k = String(key).toLowerCase();
     if (m[k]) return "icons/vehicles/" + m[k];
@@ -267,7 +269,7 @@
   // whole consist in order ("-" prefix = part reversed); each part drawn as a small image
   const consist = (v, cls = "") => {
     const parts = String(v.parts || v.model_key || "").split(",").filter(Boolean); if (!parts.length) return modelImg(v, cls);
-    return `<span class="consist ${cls}">${parts.map(p => { const rev = p.startsWith("-"), k = rev ? p.slice(1) : p, f = modelFile(k); return f ? `<img src="${f}" alt="" title="${esc(k)}" class="${rev ? "rev" : ""}" loading="lazy">` : `<i class="ico sm" style="--ico:url(${ICON_URL(ICON_BY_CARRIER[v.carrier] || "veh_car")})"></i>`; }).join("")}</span>`;
+    return `<span class="consist ${cls}">${parts.map(p => { const rev = p.startsWith("-"), k = rev ? p.slice(1) : p, lg = cls === "lg" && VEH_LG.map[k.toLowerCase()], f = lg ? "icons/vehicles/" + lg : modelFile(k); return f ? `<img src="${f}" alt="" title="${esc(k)}" class="${rev ? "rev" : ""}" loading="lazy">` : `<i class="ico sm" style="--ico:url(${ICON_URL(ICON_BY_CARRIER[v.carrier] || "veh_car")})"></i>`; }).join("")}</span>`;
   };
   const condIcon = (m) => m == null ? "" : ico("cond_" + Math.min(5, Math.max(1, Math.ceil(m * 5))), "cond " + maintCls(m), Math.round(m * 100) + " %");
   const CARGO_ICON_FILES = new Set(["beverages", "books", "bricks", "cement", "chemicals", "clay", "clothes", "coal", "crude_oil", "dyes", "fabric", "fertilizer", "fish", "fuel", "furniture", "glass", "grain", "iron_ore", "logs", "machines", "meat", "paper", "passengers", "planks", "plastic", "rubber", "sand", "sawdust", "sheet_metal", "steel", "stone", "tinned_food", "tires", "tools", "vegetables", "vehicles", "wool"]);

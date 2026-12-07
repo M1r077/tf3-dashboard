@@ -268,7 +268,11 @@ also shows the export folder, when the companion was last seen, and the current 
 - The server listens on `127.0.0.1` only. Commands are refused from any other address, and from other websites
   open in the same browser (a request must come from the dashboard's own page).
 - The game icons are extracted from **your** game installation at first start (`dashboard/extract_icons.py`); they
-  are not redistributed.
+  are not redistributed. The console shows the progress. Vehicles get two pictures: the small side view (72x40) for
+  lists and the medium one (208x112) for the whole train in the vehicle detail. The game also has a larger shop
+  picture (313x230), but it is not extracted on purpose: on the base game alone it takes about 490 MB and 48 s
+  instead of about 15 MB and 2 s (measured), and players with many vehicle mods would get much more. A full
+  extraction here (base game, DLCs and 697 mod vehicles) took 9 s and 34 MB for the medium pictures.
 
 ## Repository layout
 

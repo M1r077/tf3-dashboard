@@ -2022,7 +2022,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
   // Saved on the server next to the database (db/camera_views.json), per savegame. The current camera comes with
   // the overview (snapshot.camera); recalling a view sends set_camera to the game.
   const camViews = { list: [], loaded: false, cur: null, game: null };  // game = key of the savegame the list belongs to
-  const fmtCam = (c) => c ? `x ${Math.round(c.x)} · y ${Math.round(c.y)} · ${Math.round(c.dist)} m · ${Math.round(c.angle * 180 / Math.PI)}° / ${Math.round(c.pitch * 180 / Math.PI)}°` : "";
+  const fmtCam = (c) => c ? `x ${Math.round(c.x * (units.imperial ? 3.28084 : 1))} · y ${Math.round(c.y * (units.imperial ? 3.28084 : 1))} · ${len(c.dist)} · ${Math.round(c.angle * 180 / Math.PI)}° / ${Math.round(c.pitch * 180 / Math.PI)}°` : "";
   // "the camera is on this view": same target within 5 % of the distance, same zoom within 10 %, same heading/pitch within ~6°
   const angDiff = (a, b) => { let d = Math.abs(a - b) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d; };
   const sameView = (a, b) => !!(a && b) && Math.hypot(a.x - b.x, a.y - b.y) < Math.max(15, b.dist * 0.05) && Math.abs(a.dist - b.dist) < Math.max(10, b.dist * 0.1) && angDiff(a.angle, b.angle) < 0.1 && Math.abs(a.pitch - b.pitch) < 0.1;

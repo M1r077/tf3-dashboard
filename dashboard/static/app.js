@@ -303,6 +303,7 @@
   const kmh = (ms) => ms == null ? "–" : Math.round(spd(ms)) + " " + spdU();
   const km = (m) => m == null ? "–" : dst(m).toFixed(1) + " " + dstU();
   const len = (m) => units.imperial ? Math.round(m * 3.28084) + " ft" : Math.round(m) + " m";
+  const fmtDist = (m) => units.imperial ? (m >= 402.336 ? (m / 1609.344).toFixed(2) + " mi" : Math.round(m * 3.28084) + " ft") : m >= 1000 ? (m / 1000).toFixed(2) + " km" : Math.round(m) + " m";
   const MON = () => i18n.dict._months;
   // _ymd: year-first languages (zh: 2769年9月9日); otherwise "9 Sep 2769"
   const date = (s) => !s ? "–" : i18n.dict._ymd ? `${s.year ?? ""}年${s.month ?? "?"}月${s.day ?? "?"}日` : `${s.day ?? "?"} ${MON()[s.month] || s.month || ""} ${s.year ?? ""}`;
@@ -2022,7 +2023,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
   // Saved on the server next to the database (db/camera_views.json), per savegame. The current camera comes with
   // the overview (snapshot.camera); recalling a view sends set_camera to the game.
   const camViews = { list: [], loaded: false, cur: null, game: null };  // game = key of the savegame the list belongs to
-  const fmtCam = (c) => c ? `x ${Math.round(c.x * (units.imperial ? 3.28084 : 1))} · y ${Math.round(c.y * (units.imperial ? 3.28084 : 1))} · ${len(c.dist)} · ${Math.round(c.angle * 180 / Math.PI)}° / ${Math.round(c.pitch * 180 / Math.PI)}°` : "";
+  const fmtCam = (c) => c ? `x ${Math.round(c.x * (units.imperial ? 3.28084 : 1))} · y ${Math.round(c.y * (units.imperial ? 3.28084 : 1))} · ${fmtDist(c.dist)} · ${Math.round(c.angle * 180 / Math.PI)}° / ${Math.round(c.pitch * 180 / Math.PI)}°` : "";
   // "the camera is on this view": same target within 5 % of the distance, same zoom within 10 %, same heading/pitch within ~6°
   const angDiff = (a, b) => { let d = Math.abs(a - b) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d; };
   const sameView = (a, b) => !!(a && b) && Math.hypot(a.x - b.x, a.y - b.y) < Math.max(15, b.dist * 0.05) && Math.abs(a.dist - b.dist) < Math.max(10, b.dist * 0.1) && angDiff(a.angle, b.angle) < 0.1 && Math.abs(a.pitch - b.pitch) < 0.1;
@@ -3364,7 +3365,6 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     const H = (c, r) => { c = Math.max(0, Math.min(hx - 1, c)); r = Math.max(0, Math.min(hy - 1, r)); const v = g.heights[r * hx + c]; return v != null ? v : 0; };
     return (H(ci, ri) * (1 - tx) + H(ci + 1, ri) * tx) * (1 - ty) + (H(ci, ri + 1) * (1 - tx) + H(ci + 1, ri + 1) * tx) * ty;
   }
-  const fmtDist = (m) => units.imperial ? (m >= 402.336 ? (m / 1609.344).toFixed(2) + " mi" : Math.round(m * 3.28084) + " ft") : m >= 1000 ? (m / 1000).toFixed(2) + " km" : Math.round(m) + " m";
   function drawRuler(ctx, w, h, font, ink, halo) {
     if (!ruler.on) { rulerPanel(null, null, null); return; }
     const a = ruler.a, b = ruler.b || ruler.hover;

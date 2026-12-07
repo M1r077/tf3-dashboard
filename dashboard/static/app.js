@@ -296,8 +296,14 @@
   const int = (n) => n == null ? "–" : Math.round(n).toLocaleString(loc());
   const num = (n, d = 1) => n == null ? "–" : Number(n).toFixed(d);
   const pct = (a, b) => (b ? (100 * a / b) : 0);
-  const kmh = (ms) => ms == null ? "–" : Math.round(ms * 3.6) + " km/h";
-  const km = (m) => m == null ? "–" : (m / 1000).toFixed(1) + " km";
+  // units follow the game's "Distance and Speed Units" option (mod rev 32 exports it); weights stay in tonnes, as in the game
+  const units = { imperial: false };
+  const spd = (ms) => ms * (units.imperial ? 2.236936 : 3.6), spdU = () => units.imperial ? "mph" : "km/h";
+  const dst = (m) => m / (units.imperial ? 1609.344 : 1000), dstU = () => units.imperial ? "mi" : "km";
+  const kmh = (ms) => ms == null ? "–" : Math.round(spd(ms)) + " " + spdU();
+  const km = (m) => m == null ? "–" : dst(m).toFixed(1) + " " + dstU();
+  const len = (m) => units.imperial ? Math.round(m * 3.28084) + " ft" : Math.round(m) + " m";
+  const fmtDist = (m) => units.imperial ? (m >= 402.336 ? (m / 1609.344).toFixed(2) + " mi" : Math.round(m * 3.28084) + " ft") : m >= 1000 ? (m / 1000).toFixed(2) + " km" : Math.round(m) + " m";
   const MON = () => i18n.dict._months;
   // _ymd: year-first languages (zh: 2769年9月9日); otherwise "9 Sep 2769"
   const date = (s) => !s ? "–" : i18n.dict._ymd ? `${s.year ?? ""}年${s.month ?? "?"}月${s.day ?? "?"}日` : `${s.day ?? "?"} ${MON()[s.month] || s.month || ""} ${s.year ?? ""}`;
@@ -732,6 +738,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     const gk = o.game && o.game.key;
     if (gk && state.gameKey && gk !== state.gameKey && !o.live.selected) { resetGameState(); map.userView = false; showTab("map"); }
     if (gk) { state.gameKey = gk; state.gameFirstSeen = o.game.first_seen || null; }
+    units.imperial = o.units === "imperial";
     if (o.lang && o.lang !== i18n.gameLang) {
       i18n.gameLang = o.lang;
       // follow the game language unless the user picked one explicitly
@@ -881,11 +888,11 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     Charts.lineChart($("#chart-fleet-perf"), [
       { name: t("kpi_fill"), values: hist.map(h => pct(h.load, h.capacity || fleet.capacity || 1)), color: "#e8b04b", unit: "%" },
       { name: t("kpi_maint"), values: hist.map(h => h.maint != null ? h.maint * 100 : null), color: "#4f8a8a", unit: "%" },
-      { name: t("th_avg_speed"), values: hist.map(h => h.avg_speed != null ? h.avg_speed * 3.6 : null), color: "#58a6ff", axis: "right", unit: "km/h" },
-    ], labels, { percent: true, rightAxis: true, rightUnit: "km/h", ...tx });
+      { name: t("th_avg_speed"), values: hist.map(h => h.avg_speed != null ? spd(h.avg_speed) : null), color: "#58a6ff", axis: "right", unit: spdU() },
+    ], labels, { percent: true, rightAxis: true, rightUnit: spdU(), ...tx });
 
     const bc = fleet.by_carrier || [];
-    $("#fleet-carrier").innerHTML = `<thead><tr><th></th><th class="num">${t("th_veh")}</th><th class="num">${t("th_en_route")}</th><th class="num">${icoState("AT_TERMINAL", "sm inline")}${t("th_terminal")}</th><th class="num">${t("th_depot")}</th><th>${t("th_fill")}</th><th>${t("th_cond")}</th><th class="num">${t("th_avg_speed")}</th><th class="num" title="${esc(t("th_stuck_tip"))}">${t("th_idle")}</th></tr></thead><tbody>` +
+    $("#fleet-carrier").innerHTML = `<thead><tr><th></th><th class="num">${t("th_veh")}</th><th class="num">${t("th_en_route")}</th><th class="num">${icoState("AT_TERMINAL", "sm inline")}${t("th_terminal")}</th><th class="num">${t("th_depot")}</th><th>${t("th_fill")}</th><th>${t("th_cond")}</th><th class="num">${t("th_avg_speed")}</th><th class="num" title="${esc(t("th_stuck_tip", { v: units.imperial ? "1 mph" : "2 km/h" }))}">${t("th_idle")}</th></tr></thead><tbody>` +
       bc.map(c => `<tr><td><span class="vehicon drill" data-carrier="${esc(c.carrier)}" data-kind="all" style="color:${CARRIER_COLOR[c.carrier] || "#888"}">${ico(ICON_BY_CARRIER[c.carrier] || "veh_car")}<span>${CA(c.carrier)}</span></span></td><td class="num">${drillN(c, "all", c.n)}</td><td class="num">${drillN(c, "EN_ROUTE", c.en_route)}</td><td class="num">${drillN(c, "AT_TERMINAL", c.at_terminal)}</td><td class="num">${drillN(c, "IN_DEPOT", c.in_depot)}</td>
         <td>${c.capacity ? bar(c.load, c.capacity, fillCls(pct(c.load, c.capacity))) : "–"}</td><td>${c.maint != null ? condIcon(c.maint) + bar(c.maint, 1, maintCls(c.maint)) : "–"}${c.worn ? ` <span class="chip warn">${c.worn}</span>` : ""}</td>
         <td class="num">${kmh(c.avg_speed)}</td><td class="num">${c.stuck ? `<span class="chip bad drill" data-carrier="${esc(c.carrier)}" data-kind="stuck">${c.stuck}</span>` : "0"}</td></tr>`).join("") + "</tbody>";
@@ -1026,9 +1033,9 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       <p class="muted" style="font-size:12px">${t("state_split", { n: hist.length })} ${["EN_ROUTE", "AT_TERMINAL", "IN_DEPOT", "GOING_TO_DEPOT"].map(s => { const n = hist.filter(h => h.state === s).length; return n ? `<span style="color:${STATE_COLOR[s]}">${STI(s)} ${Math.round(100 * n / hist.length)} %</span>` : ""; }).filter(Boolean).join(" · ")}</p>`;
     bindActions(el); sectionize(el);
     Charts.lineChart($("#chart-veh-1"), [
-      { name: t("th_speed"), values: hist.map(h => h.speed_ms != null ? h.speed_ms * 3.6 : null), color: "#58a6ff", unit: "km/h", area: true },
+      { name: t("th_speed"), values: hist.map(h => h.speed_ms != null ? spd(h.speed_ms) : null), color: "#58a6ff", unit: spdU(), area: true },
       { name: t("th_load"), values: hist.map(h => h.load), color: "#e8b04b", axis: "right", step: true },
-    ], labels, { zeroBase: true, rightAxis: true, unit: "km/h", rightUnit: "", ...tsOpts(hist, "veh") });
+    ], labels, { zeroBase: true, rightAxis: true, unit: spdU(), rightUnit: "", ...tsOpts(hist, "veh") });
     Charts.lineChart($("#chart-veh-2"), [{ name: t("condition"), values: hist.map(h => h.maintenance != null ? h.maintenance * 100 : null), color: "#4f8a8a", unit: "%", area: true }], labels, { percent: true, ...tsOpts(hist, "veh") });
     keepScroll(el, top);
   }
@@ -1310,7 +1317,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       const k = termKey(tm), isMain = k === main, on = isMain || alts.has(k);
       return `<div class="tg-row ${on ? "on" : ""} ${isMain ? "main" : ""}" data-k="${k}">
         <span class="tg-n">${tm.n}</span><span class="tg-type">${termChip(tm)}${tm.overlength ? ico("warning", "sm", t("term_too_short")) : ""}</span>
-        <span class="tg-mod">${termMod(tm)}</span><span class="tg-len">${tm.length ? Math.round(tm.length) + " m" : ""}</span>
+        <span class="tg-mod">${termMod(tm)}</span><span class="tg-len">${tm.length ? len(tm.length) : ""}</span>
         <input type="checkbox" class="tg-on" ${on ? "checked" : ""} title="${esc(on ? t("cargo_allowed") : t("cargo_blocked"))}">
         <button type="button" class="tg-star ${isMain ? "on" : ""}" title="${esc(t("term_main"))}">${ico(isMain ? "star" : "star_outline", "sm")}</button></div>`; }).join("")}</div>`;
   };
@@ -1516,11 +1523,11 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     const h = await api("/api/town_history", { id, limit: settings.history, range: settings.range });
     const hap = [[t("hap_inside"), tw.hap_inside_unhappy, tw.hap_inside_total], [t("hap_res_out"), tw.hap_from_res_unhappy, tw.hap_from_res_total], [t("hap_res_in"), tw.hap_to_res_unhappy, tw.hap_to_res_total], [t("hap_visitors"), (tw.hap_to_nonres_unhappy || 0) + (tw.hap_from_nonres_unhappy || 0), (tw.hap_to_nonres_total || 0) + (tw.hap_from_nonres_total || 0)], [t("hap_car"), tw.hap_car_unhappy, tw.hap_car_total], [t("hap_walk"), tw.hap_walk_unhappy, tw.hap_walk_total]];
     const el = $("#town-detail"), top = el.scrollTop;
-    el.innerHTML = `<h2>${ico("town", "lg")}${esc(tw.name)}${tw.has_hq ? ` <span class="hqstar" title="${esc(t("town_hq"))}">${ico("star", "sm")}</span>` : ""} <small>#${tw.town_id} · ${tw.area_km2 != null ? num(tw.area_km2, 2) + " km²" : ""}</small></h2>
+    el.innerHTML = `<h2>${ico("town", "lg")}${esc(tw.name)}${tw.has_hq ? ` <span class="hqstar" title="${esc(t("town_hq"))}">${ico("star", "sm")}</span>` : ""} <small>#${tw.town_id} · ${tw.area_km2 != null ? num(tw.area_km2 / (units.imperial ? 2.589988 : 1), 2) + (units.imperial ? " mi²" : " km²") : ""}</small></h2>
       <div class="actions"><button class="btn act" data-cmd="focus_entity" data-veh="${tw.town_id}" ${!cmd.enabled || cmd.accepted === 0 ? "disabled" : ""}>${ico("camera", "sm")}${t("act_focus")}</button><button class="btn act" data-cmd="select_entity" data-veh="${tw.town_id}" ${!cmd.enabled || cmd.accepted === 0 ? "disabled" : ""}>${ico("select", "sm")}${t("act_select")}</button></div>
       <table class="kv">
         <tr><td>${t("residential")} · ${t("commercial").toLowerCase()} · ${t("industrial").toLowerCase()}</td><td>${[["used_res", "cap_res"], ["used_com", "cap_com"], ["used_ind", "cap_ind"]].map(([u, c]) => `<span class="mono">${int(tw[u])}/${int(tw[c])}</span>`).join(" · ")}</td></tr>
-        <tr><td>${t("th_stations")} · ${t("det_area").toLowerCase()}</td><td>${int(tw.stations)} · ${tw.area_km2 != null ? num(tw.area_km2, 2) + " km²" : "–"} ${tw.development_active ? `<span class="chip ok">${t("det_dev_active")}</span>` : `<span class="chip warn">${t("det_dev_inactive")}</span>`}</td></tr>
+        <tr><td>${t("th_stations")} · ${t("det_area").toLowerCase()}</td><td>${int(tw.stations)} · ${tw.area_km2 != null ? num(tw.area_km2 / (units.imperial ? 2.589988 : 1), 2) + (units.imperial ? " mi²" : " km²") : "–"} ${tw.development_active ? `<span class="chip ok">${t("det_dev_active")}</span>` : `<span class="chip warn">${t("det_dev_inactive")}</span>`}</td></tr>
         <tr><td>${t("pt_share")}</td><td>${tw.line_usage != null ? bar(tw.line_usage, 1, "", Math.round(tw.line_usage * 100) + " %") : "–"}</td></tr>
         <tr><td>${t("det_traffic")}</td><td>${kmh(tw.traffic_speed)}</td></tr>
         <tr><td>${ico("noise", "sm")}${t("det_noise")} · ${ico("pollution", "sm")}${t("det_pollution").toLowerCase()}</td><td>${tw.noise_db != null ? num(tw.noise_db, 0) + " dB" : "–"} · <span title="${esc(t("th_pollution_title"))}">${tw.pollution_db != null ? num(tw.pollution_db, 0) : "–"}</span></td></tr>
@@ -1849,15 +1856,15 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       const gy = (x) => x.gt != null ? Math.round(x.gt / 1460 * 1000) / 1000 : null;
       const clockHead = [t("xlsx_game_years"), t("kpi_date"), t("xlsx_real_time")];
       const clock = (x) => [gy(x), dateLabel(x), (x.real_time || "").replace("T", " ").slice(0, 16)];
-      const companyRows = [[...clockHead, t("assets"), t("debt"), t("score"), t("lines"), t("stations"), `${t("tracks")} (km)`, `${t("roads")} (km)`],
-        ...comp.map(x => [...clock(x), x.total_assets, x.debt, x.total_score, x.number_of_lines, x.total_stations, x.track_length_m != null ? Math.round(x.track_length_m / 1000) : null, x.road_length_m != null ? Math.round(x.road_length_m / 1000) : null])];
+      const companyRows = [[...clockHead, t("assets"), t("debt"), t("score"), t("lines"), t("stations"), `${t("tracks")} (${dstU()})`, `${t("roads")} (${dstU()})`],
+        ...comp.map(x => [...clock(x), x.total_assets, x.debt, x.total_score, x.number_of_lines, x.total_stations, x.track_length_m != null ? Math.round(dst(x.track_length_m)) : null, x.road_length_m != null ? Math.round(dst(x.road_length_m)) : null])];
       const transportRows = [[...clockHead, t("passengers"), t("th_cargo_filter")], ...ser.map(x => [...clock(x), x.passengers_transported, x.cargo_transported])];
       const vehRows = [[t("th_vehicle"), t("th_type"), t("th_line"), t("th_cost_year"), t("th_value")],
         ...(veh.vehicles || []).map(v => [v.name, CA(v.carrier), v.line_name || "", v.running_cost != null ? Math.round(v.running_cost) : null, v.value])];
       // the vehicle model catalogue (mod rev 22): what can be bought now, then every model the game knows
       const cargoName = new Map((cat.cargo_types || []).map(c => [String(c.cargo_id), c.name]));
-      const catHead = [t("th_vehicle"), t("th_type"), t("xlsx_category"), t("xlsx_year_from"), t("xlsx_year_to"), t("top_speed") + " (km/h)", t("xlsx_power") + " (kW)", t("xlsx_effort") + " (kN)", t("xlsx_engine"), t("xlsx_weight") + " (t)", t("th_capacity"), t("th_cargo_filter"), t("xlsx_load_speed"), t("xlsx_lifespan"), t("xlsx_price")];
-      const catRow = (m) => [m.name || m.key, CA(m.carrier), m.category || "", m.year_from, m.year_to, m.top_speed, m.power, m.effort, m.engine ? t("xlsx_engine_" + m.engine.toLowerCase()) : "", m.weight_empty != null ? Math.round(m.weight_empty / 1000) : null, m.capacity, m.capacities ? Object.keys(m.capacities).map(k => cargoName.get(k) || k).join(", ") : "", m.load_speed, m.lifespan != null ? Math.round(m.lifespan / 365.25) : null, m.price];
+      const catHead = [t("th_vehicle"), t("th_type"), t("xlsx_category"), t("xlsx_year_from"), t("xlsx_year_to"), t("top_speed") + ` (${spdU()})`, t("xlsx_power") + " (kW)", t("xlsx_effort") + " (kN)", t("xlsx_engine"), t("xlsx_weight") + " (t)", t("th_capacity"), t("th_cargo_filter"), t("xlsx_load_speed"), t("xlsx_lifespan"), t("xlsx_price")];
+      const catRow = (m) => [m.name || m.key, CA(m.carrier), m.category || "", m.year_from, m.year_to, m.top_speed != null ? Math.round(spd(m.top_speed / 3.6)) : null, m.power, m.effort, m.engine ? t("xlsx_engine_" + m.engine.toLowerCase()) : "", m.weight_empty != null ? Math.round(m.weight_empty / 1000) : null, m.capacity, m.capacities ? Object.keys(m.capacities).map(k => cargoName.get(k) || k).join(", ") : "", m.load_speed, m.lifespan != null ? Math.round(m.lifespan / 365.25) : null, m.price];
       const catSheets = (cat.models || []).length ? [
         { name: `${t("xlsx_catalogue")} ${cat.year || ""}`.trim(), rows: [catHead, ...(cat.models || []).filter(m => (m.year_from == null || m.year_from <= cat.year) && (m.year_to == null || m.year_to >= cat.year)).map(catRow)], numberFrom: 3, banded: true },
         { name: t("xlsx_catalogue_all"), rows: [catHead, ...(cat.models || []).map(catRow)], numberFrom: 3, banded: true },
@@ -1989,11 +1996,11 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     // company figures (slow export): network size and company value over the same range
     const comp = fin.company || [], clabels = comp.map(x => dateLabel(x)), ctx = tsOpts(comp, "fin");
     Charts.lineChart($("#chart-network"), [
-      { name: t("tracks"), values: comp.map(x => x.track_length_m != null ? x.track_length_m / 1000 : null), color: "#4f8a8a", unit: "km" },
-      { name: t("roads"), values: comp.map(x => x.road_length_m != null ? x.road_length_m / 1000 : null), color: "#e8b04b", unit: "km" },
+      { name: t("tracks"), values: comp.map(x => x.track_length_m != null ? dst(x.track_length_m) : null), color: "#4f8a8a", unit: dstU() },
+      { name: t("roads"), values: comp.map(x => x.road_length_m != null ? dst(x.road_length_m) : null), color: "#e8b04b", unit: dstU() },
       { name: t("lines"), values: comp.map(x => x.number_of_lines), color: "#58a6ff", axis: "right", step: true },
       { name: t("stations"), values: comp.map(x => x.total_stations), color: "#bc8cff", axis: "right", step: true },
-    ], clabels, { rightAxis: true, zeroBase: true, unit: "km", rightUnit: "", ...ctx });
+    ], clabels, { rightAxis: true, zeroBase: true, unit: dstU(), rightUnit: "", ...ctx });
     Charts.lineChart($("#chart-company"), [
       { name: t("score"), values: comp.map(x => x.total_score), color: "#3fb950" },
       { name: t("assets"), values: comp.map(x => x.total_assets), color: "#4f8a8a", axis: "right", unit: "$" },
@@ -2006,7 +2013,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       [t("lines"), int(c.number_of_lines)], [t("stations"), t("stations_detail", { n: int(c.total_stations), r: c.rail_stations ?? "–", ro: c.road_stations ?? "–", t: c.tram_stations ?? "–", a: c.aircraft_stations ?? "–", w: c.ship_stations ?? "–" })],
       [t("tracks"), t("electrified", { a: km(c.track_length_m), b: km(c.track_electric_m) })], [t("roads"), km(c.road_length_m)],
       [t("bridges_tunnels"), `${km(c.bridge_length_m)} / ${km(c.tunnel_length_m)}`], [t("towns_supplied"), int(c.supplied_towns)], [t("industries_connected"), int(c.connected_industries)],
-      [t("top_speed"), kmh(c.top_speed)], [t("longest_train"), c.top_length != null ? Math.round(c.top_length) + " m" : "–"],
+      [t("top_speed"), kmh(c.top_speed)], [t("longest_train"), c.top_length != null ? len(c.top_length) : "–"],
     ].map(([k, val]) => `<tr><td>${k}</td><td>${val}</td></tr>`).join("");
     const fleet = state.cache.fleet || await api("/api/fleet");
     Charts.hbars($("#chart-costs"), (fleet.by_carrier || []).map(x => ({ label: `${CA(x.carrier)} (${x.n})`, value: x.running_cost || 0, color: CARRIER_COLOR[x.carrier], text: money(x.running_cost) })), {});
@@ -2016,7 +2023,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
   // Saved on the server next to the database (db/camera_views.json), per savegame. The current camera comes with
   // the overview (snapshot.camera); recalling a view sends set_camera to the game.
   const camViews = { list: [], loaded: false, cur: null, game: null };  // game = key of the savegame the list belongs to
-  const fmtCam = (c) => c ? `x ${Math.round(c.x)} · y ${Math.round(c.y)} · ${Math.round(c.dist)} m · ${Math.round(c.angle * 180 / Math.PI)}° / ${Math.round(c.pitch * 180 / Math.PI)}°` : "";
+  const fmtCam = (c) => c ? `x ${Math.round(c.x * (units.imperial ? 3.28084 : 1))} · y ${Math.round(c.y * (units.imperial ? 3.28084 : 1))} · ${fmtDist(c.dist)} · ${Math.round(c.angle * 180 / Math.PI)}° / ${Math.round(c.pitch * 180 / Math.PI)}°` : "";
   // "the camera is on this view": same target within 5 % of the distance, same zoom within 10 %, same heading/pitch within ~6°
   const angDiff = (a, b) => { let d = Math.abs(a - b) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d; };
   const sameView = (a, b) => !!(a && b) && Math.hypot(a.x - b.x, a.y - b.y) < Math.max(15, b.dist * 0.05) && Math.abs(a.dist - b.dist) < Math.max(10, b.dist * 0.1) && angDiff(a.angle, b.angle) < 0.1 && Math.abs(a.pitch - b.pitch) < 0.1;
@@ -3358,7 +3365,6 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     const H = (c, r) => { c = Math.max(0, Math.min(hx - 1, c)); r = Math.max(0, Math.min(hy - 1, r)); const v = g.heights[r * hx + c]; return v != null ? v : 0; };
     return (H(ci, ri) * (1 - tx) + H(ci + 1, ri) * tx) * (1 - ty) + (H(ci, ri + 1) * (1 - tx) + H(ci + 1, ri + 1) * tx) * ty;
   }
-  const fmtDist = (m) => m >= 1000 ? (m / 1000).toFixed(2) + " km" : Math.round(m) + " m";
   function drawRuler(ctx, w, h, font, ink, halo) {
     if (!ruler.on) { rulerPanel(null, null, null); return; }
     const a = ruler.a, b = ruler.b || ruler.hover;
@@ -3404,7 +3410,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     if (!a || !b) { el.innerHTML = `<div class="hint">${t(a ? "ruler_hint_b" : "ruler_hint_a")}</div>`; return; }
     const dist = Math.hypot(b.x - a.x, b.y - a.y), ha = heightAt(a.x, a.y), hb = heightAt(b.x, b.y);
     const dz = ha != null && hb != null ? hb - ha : null;
-    const trip = (m, kmh, owned) => { const mm = Math.round(m / (kmh / 3.6) / 60); return (mm >= 60 ? Math.floor(mm / 60) + " h " + String(mm % 60).padStart(2, "0") : mm + " min") + " @ " + kmh + " km/h" + (owned ? "" : " <small class=\"muted\">" + t("ruler_speed_guess") + "</small>"); };
+    const trip = (m, kmh, owned) => { const mm = Math.round(m / (kmh / 3.6) / 60); return (mm >= 60 ? Math.floor(mm / 60) + " h " + String(mm % 60).padStart(2, "0") : mm + " min") + " @ " + Math.round(spd(kmh / 3.6)) + " " + spdU() + (owned ? "" : " <small class=\"muted\">" + t("ruler_speed_guess") + "</small>"); };
     const parts = (p, gap) => gap ? t("ruler_build_straight") : `A +${fmtDist(p[0])} · ${fmtDist(p[1])} · +${fmtDist(p[2])} B`;
     const row = (sw, v, s, cls) => `<div class="r"><i style="background:${sw || "transparent"}"></i><b class="${cls || ""}">${v}</b><span>${s}</span></div>`;
     const netRow = (mode, sw, kmh) => {
@@ -3415,7 +3421,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       return row(sw, fmtDist(net[mode]), lab + trip(net[mode], owned ? net[mode + "_kmh"] : kmh, owned) + (net[mode + "_parts"] ? "<br>" + parts(net[mode + "_parts"], net[mode + "_gap"]) : ""));
     };
     el.innerHTML = row("#e8b04b", fmtDist(dist), ruler.b ? "" : "…")
-      + row(null, dz != null ? (dz >= 0 ? "+" : "") + Math.round(dz) + " m" : "–", t("ruler_height"), dz > 0 ? "up" : "down")
+      + row(null, dz != null ? (dz >= 0 ? "+" : "") + len(dz) : "–", t("ruler_height"), dz > 0 ? "up" : "down")
       + row(null, dz != null ? fmtDist(dist + 8 * Math.max(0, dz)) : fmtDist(dist), t("ruler_paid_as"))
       + netRow("road", "#f0a35e", RULER_SPEED.road) + netRow("rail", "#7fb8ff", RULER_SPEED.rail);
   }
@@ -3714,7 +3720,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     });
     if (ruler.on) { ctx.save(); ctx.globalCompositeOperation = "saturation"; ctx.fillStyle = "#808080"; ctx.fillRect(0, 0, w, h); ctx.globalCompositeOperation = "source-over"; ctx.fillStyle = "rgba(11,16,21,.35)"; ctx.fillRect(0, 0, w, h); ctx.restore(); }  // measuring: the map steps back in grey, only the ruler is in colour
     drawRuler(ctx, w, h, font, ink, halo);
-    const px = 1000 * map.scale; ctx.strokeStyle = th.ink ? "#3a4048" : "#8b98a8"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(16, h - 16); ctx.lineTo(16 + px, h - 16); ctx.stroke(); ctx.fillStyle = th.ink ? "#3a4048" : "#8b98a8"; ctx.textAlign = "left"; ctx.fillText("1 km", 16, h - 22);
+    const px = (units.imperial ? 1609.344 : 1000) * map.scale; ctx.strokeStyle = th.ink ? "#3a4048" : "#8b98a8"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(16, h - 16); ctx.lineTo(16 + px, h - 16); ctx.stroke(); ctx.fillStyle = th.ink ? "#3a4048" : "#8b98a8"; ctx.textAlign = "left"; ctx.fillText("1 " + dstU(), 16, h - 22);
     $("#map-legend").innerHTML = `<span>${ico("veh_bus", "sm")}${t("legend_vehicle")} · <span style="color:#f85149">○</span> ${t("legend_stopped")}</span><span><span style="color:#58a6ff">◆</span> ${t("legend_pax_station")} · <span style="color:#e8b04b">◆</span> ${t("legend_cargo_station")} · <span style="color:#bc8cff">${ico("industry", "sm")}</span>${t("legend_industry")} · <span style="color:#9aa7b4">${ico("depot", "sm")}</span>${t("legend_depot")}</span><span>${t("legend_counts", { v: d.vehicles.length, s: d.stations.length, i: d.industries.length })}</span>${geo.data ? `<span><span style="color:${th.track}">━</span> ${t("legend_track")} · <span style="color:${th.street}">━</span> ${t("legend_street")} · <span style="color:rgb(${th.water.join(",")})">▇</span> ${t("legend_water")}</span>` : `<span class="muted">${t(youngGame() ? "legend_building_geo" : "legend_no_geo")}</span>`}${geo.data && hmap.meta && hmap.meta.complete === false ? `<span class="muted">${t("legend_terrain_bands", { a: hmap.meta.bands_done, b: hmap.meta.bands_total })}</span>` : geo.data && !hmap.meta && youngGame() ? `<span class="muted">${t("legend_building_terrain")}</span>` : ""}`;
   }
   // a savegame recorded for less than 10 minutes: what the map lacks is still being produced by the mod (water and

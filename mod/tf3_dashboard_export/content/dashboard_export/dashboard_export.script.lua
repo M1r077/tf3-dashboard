@@ -27,6 +27,7 @@ local MOD_ID = "tf3_dashboard_export"
 -- (rev 29, same schema: stations[].catch also lists warehouses, entries carry kind; warehouses exported in the industries section with warehouse = true)
 -- 8 (rev 30): the lines section carries the terminal numbering only (n, station, terminal); terminal details, waiting
 --   cargo per stop and overlength are in tf3dash_line_detail.lua, for the line opened on the dashboard (companion >= 0.20.0)
+-- (rev 32, same schema: time.units = "imperial" / "metric", the game's distance and speed option; companion >= 0.22.0 shows it)
 local SCHEMA = 8
 -- Build 40420 (8 Oct 2026) restricted app.saveUserdata to three userdata folders: heightmaps, mod_presets and
 -- towns_industries ("The directory you trying to access is not available or invalid" for any other, subfolders
@@ -294,6 +295,16 @@ local function gameLanguage(refresh)
 	return langCache
 end
 
+-- the game's "Distance and Speed Units" option (rev 32): "imperial" or "metric", as the game's own UI scripts read it
+-- (gui/construction/construction_desc_react_util.tl). Weights are not covered by that option.
+local function gameUnits()
+	local ok, imperial = pcall(function()
+		return api.util.getAppConfig().distanceSpeedUnit == api.type.enum.DistanceSpeedUnit.Imperial
+	end)
+	if not ok then return nil end
+	return imperial and "imperial" or "metric"
+end
+
 local function section(snapshot, name, fn)
 	local ok, res = pcall(fn)
 	if ok then
@@ -315,6 +326,7 @@ local function collectTime()
 	if ok and d then t.year, t.month, t.day = num(d.year), num(d.month), num(d.day) end
 	if not t.year then local ok2, y = pcall(api.engine.util.getYear); if ok2 then t.year = num(y) end end
 	t.lang = gameLanguage()
+	t.units = gameUnits()
 	return t
 end
 

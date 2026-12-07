@@ -186,6 +186,7 @@ class Store:
     # columns added after the first release; CREATE TABLE IF NOT EXISTS does not add them to old DBs
     MIGRATIONS = (
         ("game", "lang", "TEXT"),
+        ("game", "units", "TEXT"),           # "imperial" / "metric": the game's distance and speed option (mod rev 32)
         ("snapshot", "accept_commands", "INTEGER"),
         ("snapshot", "cmd_ack", "TEXT"),
         ("vehicle", "icon_type", "TEXT"),
@@ -649,6 +650,8 @@ class Store:
         sid = cur.lastrowid
         if isinstance(t.get("lang"), str) and t["lang"]:
             self.con.execute("UPDATE game SET lang=? WHERE game_id=? AND (lang IS NULL OR lang<>?)", (t["lang"], gid, t["lang"]))
+        if t.get("units") in ("imperial", "metric"):
+            self.con.execute("UPDATE game SET units=? WHERE game_id=? AND (units IS NULL OR units<>?)", (t["units"], gid, t["units"]))
         self._track_reload(gid, sid, t, now)
         for e in as_list(snap.get("errors")):
             self.con.execute("INSERT INTO snapshot_error(snapshot_id, section, error) VALUES (?,?,?)",

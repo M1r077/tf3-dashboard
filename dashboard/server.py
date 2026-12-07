@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "0.21.0"  # companion version (semver); build_release.py reads this line
+VERSION = "0.22.0"  # companion version (semver); build_release.py reads this line
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "collector"))
@@ -510,7 +510,7 @@ def api_overview(q: dict) -> dict:
         except ValueError:
             game["reloads"] = []
     return {"snapshot": snap, "finance": fin, "company": comp, "vehicles": veh, "alerts": alerts, "errors": errors,
-            "game": game, "balance_prev": prev, "save_name": _save_name(gid, snap), "lang": (game or {}).get("lang"), "version": VERSION, "camera": camera,
+            "game": game, "balance_prev": prev, "save_name": _save_name(gid, snap), "lang": (game or {}).get("lang"), "units": (game or {}).get("units"), "version": VERSION, "camera": camera,
             "live": {"fresh": live["fresh"], "age_s": live["age_s"], "offline": offline, "selected": _selected_game["gid"] is not None,
                      "has_other": (one("SELECT COUNT(*) n FROM game") or {}).get("n", 0) > 1},
             "collector_errors": _collector_errors(),

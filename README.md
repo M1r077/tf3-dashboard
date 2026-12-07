@@ -218,7 +218,7 @@ The game's userdata folder is found in Steam's `userdata` folder or in `~/Librar
 - **Top bar** — the name of the savegame you are playing, found in the game's save folder (needs Python 3.14, as
   bundled in the Windows release, or the `zstd` program; nothing is shown when no save matches).
 - **Settings ▸ General ▸ Appearance** — Dark (default), Light or Auto (follows the system). The map keeps its colours.
-- Languages: English, French, German, Brazilian Portuguese, Russian, partial Chinese — follows the game language automatically.
+- Languages: English, French, German, Brazilian Portuguese, Russian, partial Chinese — follows the game language automatically. Units follow the game's Distance and Speed Units option (metric or imperial: mph, mi, ft); weights stay in tonnes, as in the game.
 
 ## Configuration
 

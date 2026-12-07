@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS game (
     key            TEXT NOT NULL UNIQUE,          -- stable key: player entity + first seen date
     first_seen     TEXT NOT NULL,                 -- ISO real time
     last_seen      TEXT NOT NULL,
-    lang           TEXT                           -- game UI language code (fr, en, de, zh_CN...)
+    lang           TEXT,                          -- game UI language code (fr, en, de, zh_CN...)
+    units          TEXT                           -- "imperial" / "metric" (game option, mod rev 32+)
 );
 
 -- geography of the map: terrain bounds, water contours and the street/track network, one row per

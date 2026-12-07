@@ -2,9 +2,11 @@
 
 Mod revision and companion version are released together (see README, Install). Public notes on mod.io carry the latest entry only.
 
-## Unreleased
+## Companion 0.22.0 - December 2026 (mod revision 32)
 
+- Units follow the game. Mod revision 32 exports the game's "Distance and Speed Units" option (`api.util.getAppConfig().distanceSpeedUnit`, read the same way as the game's own UI scripts). Set to Imperial, the dashboard shows speeds in mph, distances in miles, platform and train lengths, ruler heights and short ruler distances in feet, town areas in mi², the map scale bar as 1 mi, and the Excel export uses the same units. Weights stay in tonnes, as in the game: the option only covers distances and speeds. No dashboard setting to add. Thanks to Maverick_Mach10 for the request and the list of places to change.
 - Lists and detail panes: scrolling past the end of a list with the mouse wheel no longer scrolls the page, which moved the detail pane next to it. Thanks to egamar for the report.
+- Mod revision 32 needs nothing new from older companions (they ignore the units and keep metric); companion 0.22.0 shows metric with older mod revisions.
 
 ## Companion 0.21.0 - 4 December 2026 (mod revision 31 unchanged)
 

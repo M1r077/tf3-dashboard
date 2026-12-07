@@ -587,7 +587,8 @@ img.modelimg.lg { height: 40px; max-width: 80px; }
 .consist img { height: 30px; width: auto; object-fit: contain; display: block; }
 .consist.lg img { height: 40px; }
 .consist img.rev { transform: scaleX(-1); }
-.consist-row { margin: 4px 0 8px; padding: 6px 8px; background: var(--panel2); border-radius: 6px; overflow-x: auto; }
+/* flex: none: in the detail card (a flex column with a max height) the row was squeezed below the images' height */
+.consist-row { flex: none; margin: 4px 0 8px; padding: 6px 8px; background: var(--panel2); border-radius: 6px; overflow-x: auto; }
 
 /* line stops editor */
 h2 .hright { margin-left: auto; font-weight: normal; }

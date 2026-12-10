@@ -242,9 +242,15 @@ Linux paths are written as they are: `"export_dir": "/home/<you>/Games/Heroic/Pr
 Mod settings (in-game): fast interval (time, finances, alerts, vehicles — default 2 s), slow interval (lines,
 stations, towns, industries — default 30 s), export vehicles on/off, accept commands on/off, debug log.
 
-In the game, a small **(i)** button in the mod button area (top left, next to the layers button) shows the state of
-the export: green = running, red = the game could not write the files (with what to do), grey = starting; the window
-also shows the export folder, when the companion was last seen, and the current settings (mod revision 10+).
+In the game, the **Dashboard** button in the game bar at the bottom (next to Layer Control, mod revision 33+) opens
+the Dashboard window: the state of the export (green = running, red = the game could not write the files, with what
+to do, grey = starting), the export folder and when the companion was last seen; a switch for each costly part of
+the export (vehicles, lines/stations/towns/industries, the map parts, finance journal, vehicle catalogue, long
+vehicle check) with its measured cost per frame, and **Refresh now** (one full collection, paused parts included);
+and the settings chosen at load. Pauses hold for the running game only, nothing goes into the savegame. Time, money,
+alerts, the camera and the dashboard's commands never pause. The button gets a gold underline while a part is paused,
+a red one when the export fails. The same switches are in the companion's Settings, without needing *Permit game
+control*.
 
 ## Performance and privacy
 
@@ -258,7 +264,8 @@ also shows the export folder, when the companion was last seen, and the current 
   the mod is not where the lag comes from. On the browser side, the live map with 1200 vehicles cost about 1.7 CPU
   cores, the other pages 0.2-0.3: switch the map off (round switch at the start of the Map toolbar) when you do not
   look at it - this also pauses the game's map-only work - or minimise the dashboard (a hidden tab does not refresh).
-  Keep *Debug log* off.
+  Keep *Debug log* off. When you do not look at the second screen for a while, pause the costly parts in the
+  Dashboard window (game bar, mod revision 33+) instead of removing the mod from the save.
 - The database keeps per-snapshot detail for 2 hours, then one point per real minute (fleet and finance forever,
   each vehicle for 7 days) and one point per game day for lines, towns, stations and industries, kept for as long
   as the save exists - like the game's own logbooks. It compacts itself once an hour, so it stays in the tens of

@@ -274,7 +274,8 @@ end
 
 local MainButton = plugin("::/gui/game_bar/game_bar_widgets.tl", "GameBarInfoDisplayExtension", "TF3DashboardStatusButton", function()
 	local state = react.useState("starting")
-	local paused = react.useState(false)
+	local paused = react.useState(0)  -- 0 none, 1 some parts, 2 all (STATUS.paused in the export script)
+	local phase = react.useState(false)
 	local open = react.useState(windowOpen)
 	openState = open
 	react.onMount(function()
@@ -284,13 +285,27 @@ local MainButton = plugin("::/gui/game_bar/game_bar_widgets.tl", "GameBarInfoDis
 	react.onEvent(STATUS_EVENT, function(_, param)
 		if type(param) == "table" then
 			if param.state then state:set(param.state) end
-			paused:set(param.paused == true)
+			paused:set(type(param.paused) == "number" and param.paused or 0)
 		end
 	end)
-	-- a red underline when the export fails, a gold one while a part is paused
-	local meta = { class = "tf3-dashboard-status-button", tooltip = tr("status_button_tip") }
-	if state:old() == "error" then meta.styleSheet = style({ borderColor = COLORS.error, borderWidth = { 0, 0, 2, 0 } })
-	elseif paused:old() then meta.styleSheet = style({ borderColor = COLORS.paused, borderWidth = { 0, 0, 2, 0 } }) end
+	-- blink while paused: the open highlight on and off, every 1.2 s for some parts, every 0.4 s when all are paused.
+	-- The timer only sets local state (no fireGuiScriptEvent in a deferred step, see the window above).
+	local ticks = react.useState(0)
+	react.onStepTimer(function()
+		local p = paused:old()
+		if p == 0 then
+			if phase:old() then phase:set(false) end
+			return
+		end
+		local n = ticks:old() + 1
+		ticks:set(n)
+		if n % (p == 2 and 2 or 6) == 0 then phase:set(not phase:old()) end
+	end, 0.2)
+	-- same look as Layer Control's button; red highlight when the export fails, the open highlight blinking while paused
+	local class = "tf3-dashboard-status-button"
+	if state:old() == "error" then class = class .. ", dw-err"
+	elseif paused:old() > 0 and phase:old() and not open:old() then class = class .. ", dw-blink" end
+	local meta = { class = class, tooltip = tr("status_button_tip") }
 	return row({ builtin.ToggleButton {
 		meta = meta,
 		value = open:old() and 1 or 0,

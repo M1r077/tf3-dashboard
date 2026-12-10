@@ -26,6 +26,10 @@ function data()
 	a(B .. "ToggleButton!tf3-dashboard-status-button!checked ImageView!tf3-dashboard-status-icon", { color = { 1, 1, 1, 1 } })
 	a(B .. "ToggleButton!tf3-dashboard-status-button!checked", { backgroundColor1 = { 0.96, 0.73, 0.18, 0.35 } })
 	a(B .. "ToggleButton!tf3-dashboard-status-button", { padding = { 2, 2, 2, 2 } })
+	-- paused: the open highlight, blinking (status_ui.script.lua); export error: the same highlight in red
+	a(B .. "ToggleButton!tf3-dashboard-status-button!dw-blink", { backgroundColor1 = { 0.96, 0.73, 0.18, 0.35 } })
+	a(B .. "ToggleButton!tf3-dashboard-status-button!dw-err", { backgroundColor1 = { 0.85, 0.30, 0.25, 0.55 } })
+	a(B .. "ToggleButton!tf3-dashboard-status-button!dw-err!checked", { backgroundColor1 = { 0.85, 0.30, 0.25, 0.55 } })
 
 	a("Window#tf3-dashboard-status-window", { size = { W, -1 }, minSize = { W, -1 } })
 	a("Window#tf3-dashboard-status-window Window::Content", { padding = { 0, 0, 0, 0 } })

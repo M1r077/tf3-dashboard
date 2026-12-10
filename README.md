@@ -248,8 +248,8 @@ to do, grey = starting), the export folder and when the companion was last seen;
 the export (vehicles, lines/stations/towns/industries, the map parts, finance journal, vehicle catalogue, long
 vehicle check) with its measured cost per frame, and **Refresh now** (one full collection, paused parts included);
 and the settings chosen at load. Pauses hold for the running game only, nothing goes into the savegame. Time, money,
-alerts, the camera and the dashboard's commands never pause. The button gets a gold underline while a part is paused,
-a red one when the export fails. The same switches are in the companion's Settings, without needing *Permit game
+alerts, the camera and the dashboard's commands never pause. While a part is paused the button's open highlight blinks slowly,
+faster when everything is paused; it turns red when the export fails. The same switches are in the companion's Settings, without needing *Permit game
 control*.
 
 ## Performance and privacy

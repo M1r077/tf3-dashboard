@@ -172,10 +172,17 @@ COST.want = { slow = false, vehicles = false }
 function COST.refresh()
 	COST.want.slow, COST.want.vehicles = true, true
 end
--- the button's gold underline: a part paused from the window or the dashboard (not one off in the mod settings)
+-- the button blinks while parts are paused from the window or the dashboard (not the ones off in the mod settings):
+-- 0 = nothing paused, 1 = some parts (slow blink), 2 = every part the mod settings left on (fast blink)
 function STATUS.paused()
-	for _, k in ipairs(COST.FEATS) do if COST.live[k] == false and featParam(k) then return true end end
-	return false
+	local on, off = 0, 0
+	for _, k in ipairs(COST.FEATS) do
+		if featParam(k) then
+			if COST.live[k] == false then off = off + 1 else on = on + 1 end
+		end
+	end
+	if off == 0 then return 0 end
+	return on == 0 and 2 or 1
 end
 
 function COST.add(name, dt)

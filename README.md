@@ -311,7 +311,7 @@ welcome too. Two files, no build step:
   Add an `<option value="es">Español</option>` in the `#lang` select of `dashboard/static/index.html`. For Chinese,
   the `zh` block at the end of the file already exists: add the missing keys to it (any key not listed falls back
   to English).
-- `mod/tf3_dashboard_export/strings.json` — the mod settings and the in-game status window (27 strings). Same idea;
+- `mod/tf3_dashboard_export/strings.json` — the mod settings and the in-game Dashboard window (64 strings). Same idea;
   the block name is the game's locale code (`zh_CN`, `es`, ...).
 
 `node test\i18ncheck.js` lists any key missing or left empty. Open a pull request, or if git is not your thing, post

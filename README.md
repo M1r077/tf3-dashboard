@@ -242,7 +242,7 @@ Linux paths are written as they are: `"export_dir": "/home/<you>/Games/Heroic/Pr
 Mod settings (in-game): fast interval (time, finances, alerts, vehicles — default 2 s), slow interval (lines,
 stations, towns, industries — default 30 s), export vehicles on/off, accept commands on/off, debug log.
 
-In the game, the **Dashboard** button in the game bar at the bottom (next to Layer Control, mod revision 33+) opens
+In the game, the **Dashboard** button in the game bar at the bottom (mod revision 33+) opens
 the Dashboard window: the state of the export (green = running, red = the game could not write the files, with what
 to do, grey = starting), the export folder and when the companion was last seen; a switch for each costly part of
 the export (vehicles, lines/stations/towns/industries, the map parts, finance journal, vehicle catalogue, long

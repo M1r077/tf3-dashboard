@@ -18,13 +18,14 @@ function data()
 	local result = {}
 	local a = ssu.makeAdder(result)
 
-	-- game bar button: like Layer Control's
+	-- game bar button: the same rules as Layer Control's (layer_control.css.lua, "R::Tf3LayerControlButton"), its
+	-- neighbour; the icon is drawn the same way too (mod/make_icon.py)
 	local B = "R::TF3DashboardStatusButton "
-	a(B .. "ToggleButton!tf3-dashboard-status-button", { padding = { 2, 2, 2, 2 } })
 	a(B .. "ImageView!tf3-dashboard-status-icon", { size = { 32, 32 }, minSize = { 32, 32 }, color = { 1, 1, 1, 1 } })
 	-- the game darkens the image of a checked toggle
 	a(B .. "ToggleButton!tf3-dashboard-status-button!checked ImageView!tf3-dashboard-status-icon", { color = { 1, 1, 1, 1 } })
 	a(B .. "ToggleButton!tf3-dashboard-status-button!checked", { backgroundColor1 = { 0.96, 0.73, 0.18, 0.35 } })
+	a(B .. "ToggleButton!tf3-dashboard-status-button", { padding = { 2, 2, 2, 2 } })
 
 	a("Window#tf3-dashboard-status-window", { size = { W, -1 }, minSize = { W, -1 } })
 	a("Window#tf3-dashboard-status-window Window::Content", { padding = { 0, 0, 0, 0 } })

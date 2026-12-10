@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "0.22.0"  # companion version (semver); build_release.py reads this line
+VERSION = "0.23.0"  # companion version (semver); build_release.py reads this line
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "collector"))
@@ -161,7 +161,10 @@ def write_command(cmd: str, args: dict) -> dict:
 _activity_seq = [0]
 
 
-def write_activity(line=None, quiet=False, town=None) -> dict:
+FEATS = ("feat_slow", "feat_vehicles", "feat_geo", "feat_heightmap", "feat_line_paths", "feat_catalogue", "feat_journal", "feat_overlength")
+
+
+def write_activity(line=None, quiet=False, town=None, features=None, refresh=False) -> dict:
     """Write activity.lua: a hint that the player is interacting with the dashboard. The mod uses it to do its heavy
     work (slow cycle, big file writes) right now, while the player looks at the second screen. Not a command: it is
     sent whatever 'Permit game control' says, and the mod only changes *when* it works, never what it does."""
@@ -178,6 +181,14 @@ def write_activity(line=None, quiet=False, town=None) -> dict:
                 hint["quiet"] = True  # periodic refresh of that detail only: no relaxed budget, no slow cycle restart
         if isinstance(town, int) and not isinstance(town, bool) and town > 0:
             hint["town"] = town  # the town whose panel is open: the mod refreshes its reachability (rev 30)
+        # mod rev 33: pause / resume the costly parts, and "Refresh now" (one full collection even when paused).
+        # Timing only, never the game: no "Permit game control" needed
+        if isinstance(features, dict):
+            f = {k: v for k, v in features.items() if k in FEATS and isinstance(v, bool)}
+            if f:
+                hint["features"] = f
+        if refresh is True:
+            hint["refresh"] = True
         body = "function data()\nreturn " + lua_literal(hint) + "\nend\n"
         d.mkdir(parents=True, exist_ok=True)
         target = tf3paths.file_in(d, "activity")
@@ -514,6 +525,7 @@ def api_overview(q: dict) -> dict:
             "live": {"fresh": live["fresh"], "age_s": live["age_s"], "offline": offline, "selected": _selected_game["gid"] is not None,
                      "has_other": (one("SELECT COUNT(*) n FROM game") or {}).get("n", 0) > 1},
             "collector_errors": _collector_errors(),
+            "features": None if offline else _features(gid),  # mod rev 25+; feat_slow / feat_vehicles rev 33+
             "commands": {"enabled": not CMD_DISABLED, "accepted": 0 if offline else snap.get("accept_commands"), "ack": ack, "pending": pending}}
 
 
@@ -2677,15 +2689,16 @@ class Handler(BaseHTTPRequestHandler):
             return
         if u.path == "/api/activity":
             try:
-                line, quiet, town = None, False, None
+                line, quiet, town, feats, refresh = None, False, None, None, False
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
                     if 0 < n <= 1024:
                         body = json.loads(self.rfile.read(n) or b"{}") or {}
                         line, quiet, town = body.get("line"), body.get("quiet") is True, body.get("town")
+                        feats, refresh = body.get("features"), body.get("refresh") is True
                 except (ValueError, AttributeError):
-                    line, quiet, town = None, False, None
-                res = write_activity(line, quiet, town)
+                    line, quiet, town, feats, refresh = None, False, None, None, False
+                res = write_activity(line, quiet, town, feats, refresh)
                 self._send(200, json.dumps({"ok": True, **res}).encode(), "application/json; charset=utf-8")
             except (ValueError, OSError) as e:
                 self._send(200, json.dumps({"ok": False, "error": str(e)}).encode(), "application/json; charset=utf-8")

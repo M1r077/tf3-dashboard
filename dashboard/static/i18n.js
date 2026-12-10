@@ -2,6 +2,7 @@
    localStorage, or the browser. Add a language: copy the "en" block and translate. */
 window.I18N = {
   en: {
+    feat_n_slow: "Lines, stations, towns, industries", feat_d_slow: "Every table and card. Paused: they show the last collection.", feat_n_veh: "Vehicles", feat_d_veh: "Position, speed, load and state of every vehicle. Paused: shown as they were; camera and commands still work.", paused_bar: "Paused in the game: {list}. The pages show the last collection.", paused_refresh: "Refresh now", paused_refreshing: "Refreshing...", feat_via_hint: "Switch here or in the Dashboard window in the game (button in the game bar at the bottom). For this game only.",
     _locale: "en-GB", _months: ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
     // top bar
     kpi_date: "Date", kpi_vehicles: "Vehicles", kpi_fill: "Load factor", kpi_maint: "Condition", kpi_alerts: "Alerts", kpi_transported: "Transported", kpi_balance: "Balance",
@@ -165,6 +166,7 @@ window.I18N = {
   },
 
   ru: {
+    feat_n_slow: "Линии, станции, города, предприятия", feat_d_slow: "Все таблицы и карточки. Пауза: показан последний сбор.", feat_n_veh: "Транспорт", feat_d_veh: "Положение, скорость, загрузка и состояние каждого транспорта. Пауза: показано как было; камера и команды работают.", paused_bar: "На паузе в игре: {list}. Страницы показывают последний сбор.", paused_refresh: "Обновить сейчас", paused_refreshing: "Обновление...", feat_via_hint: "Переключайте здесь или в окне Dashboard в игре (кнопка на нижней панели). Только для этой игры.",
     _locale: "ru-RU", _months: ["", "янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"],
     // top bar
     kpi_date: "Дата", kpi_vehicles: "Транспорт", kpi_fill: "Загрузка", kpi_maint: "Состояние", kpi_alerts: "Оповещения", kpi_transported: "Перевезено", kpi_balance: "Баланс",
@@ -326,6 +328,7 @@ window.I18N = {
     town_problem: { 0: "не соединён", 1: "слишком длинный" },
   },
   fr: {
+    feat_n_slow: "Lignes, gares, villes, industries", feat_d_slow: "Tous les tableaux et fiches. En pause : ils montrent la dernière collecte.", feat_n_veh: "Véhicules", feat_d_veh: "Position, vitesse, charge et état de chaque véhicule. En pause : montrés tels qu'ils étaient ; la caméra et les commandes marchent toujours.", paused_bar: "En pause dans le jeu : {list}. Les pages montrent la dernière collecte.", paused_refresh: "Rafraîchir", paused_refreshing: "Rafraîchissement...", feat_via_hint: "À changer ici ou dans la fenêtre Dashboard du jeu (bouton dans la barre du bas). Pour cette partie seulement.",
     _locale: "fr-CH", _months: ["", "jan", "fév", "mar", "avr", "mai", "jun", "jul", "aoû", "sep", "oct", "nov", "déc"],
     kpi_date: "Date", kpi_vehicles: "Véhicules", kpi_fill: "Remplissage", kpi_maint: "État technique", kpi_alerts: "Alertes", kpi_transported: "Transporté", kpi_balance: "Trésorerie",
     sim_speed: "Vitesse de simulation", calendar_speed: "Vitesse du calendrier", pause: "pause", speed_x: "×{n}", en_route: "en route", at_terminal: "en chargement", in_depot: "dépôt", no_path: "sans chemin", seats: "{a} / {b} places",
@@ -473,6 +476,7 @@ window.I18N = {
   },
 
   de: {
+    feat_n_slow: "Linien, Stationen, Städte, Industrien", feat_d_slow: "Alle Tabellen und Karten. Pausiert: sie zeigen die letzte Sammlung.", feat_n_veh: "Fahrzeuge", feat_d_veh: "Position, Tempo, Ladung und Zustand jedes Fahrzeugs. Pausiert: wie zuletzt gezeigt; Kamera und Befehle funktionieren weiter.", paused_bar: "Im Spiel pausiert: {list}. Die Seiten zeigen die letzte Sammlung.", paused_refresh: "Jetzt aktualisieren", paused_refreshing: "Wird aktualisiert...", feat_via_hint: "Hier umschalten oder im Dashboard-Fenster im Spiel (Schaltfläche in der Spielleiste unten). Nur für dieses Spiel.",
     _locale: "de-CH", _months: ["", "Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"],
     kpi_date: "Datum", kpi_vehicles: "Fahrzeuge", kpi_fill: "Auslastung", kpi_maint: "Zustand", kpi_alerts: "Warnungen", kpi_transported: "Befördert", kpi_balance: "Kontostand",
     sim_speed: "Simulationsgeschwindigkeit", calendar_speed: "Kalendergeschwindigkeit", pause: "Pause", speed_x: "×{n}", en_route: "unterwegs", at_terminal: "beim Laden", in_depot: "Depot", no_path: "kein Weg", seats: "{a} / {b} Plätze",
@@ -620,6 +624,7 @@ window.I18N = {
   },
 
   pt: {
+    feat_n_slow: "Linhas, estações, cidades, indústrias", feat_d_slow: "Todas as tabelas e cartões. Pausado: mostram a última coleta.", feat_n_veh: "Veículos", feat_d_veh: "Posição, velocidade, carga e estado de cada veículo. Pausado: mostrados como estavam; câmera e comandos continuam funcionando.", paused_bar: "Pausado no jogo: {list}. As páginas mostram a última coleta.", paused_refresh: "Atualizar agora", paused_refreshing: "Atualizando...", feat_via_hint: "Mude aqui ou na janela Dashboard no jogo (botão na barra de baixo). Só para este jogo.",
     _locale: "pt-BR", _months: ["", "jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"],
     // top bar
     kpi_date: "Data", kpi_vehicles: "Veículos", kpi_fill: "Taxa de ocupação", kpi_maint: "Condição", kpi_alerts: "Alertas", kpi_transported: "Transportado", kpi_balance: "Saldo",
@@ -788,6 +793,7 @@ window.I18N = {
    (载具, 线路, 车站, 车库...); everything else stays in English until a native speaker completes it (see README,
    "Translating"). Built on top of "en" so no key is ever missing. */
 window.I18N.zh = Object.assign({}, window.I18N.en, {
+  feat_n_slow: "线路、车站、城镇、工业", feat_d_slow: "所有表格和卡片。暂停：显示最后一次收集。", feat_n_veh: "载具", feat_d_veh: "每辆载具的位置、速度、装载和状态。暂停：显示最后的状态；镜头和指令仍可用。", paused_bar: "游戏中已暂停：{list}。页面显示最后一次收集。", paused_refresh: "立即刷新", paused_refreshing: "正在刷新...", feat_via_hint: "可在此处或游戏中的 Dashboard 窗口（底部栏按钮）切换。仅限本局。",
   sec_fold: "折叠此部分", sec_unfold: "展开此部分", sec_up: "上移", sec_down: "下移",
   map_theme_satellite: "卫星",
   range_title: "图表的时间范围：真实分钟，或模拟时间的月与年。X 轴为游戏时钟（一个财年 = 1460 秒模拟时间，与日历速度无关；日期可暂停而资金仍在流动）。每个存档只有一条时间线：读取较早的存档会移除其后记录的数据。",

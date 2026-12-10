@@ -92,7 +92,12 @@ Three independent parts:
      map roads/tracks (`feat_geo`), terrain relief (`feat_heightmap`), line routes (`feat_line_paths`), vehicle
      catalogue (`feat_catalogue`), finance journal (`feat_journal`), too-long vehicle check (`feat_overlength`). The
      dashboard can flip them for the running game (`set_feature` command, so only with Permit game control; held in
-     `COST.live`, not saved: the next load starts from the mod params). live.lua carries `features = {on, param}`, the
+     `COST.live`, not saved: the next load starts from the mod params). Rev 33 adds `feat_slow` (the slow cycle; no
+     mod param, the first cycle always runs) and `feat_vehicles` (its mod param is `export_vehicles`), and two more
+     ways to flip them: the Dashboard window in the game (`guiHandleEvent` "set_feature" / "refresh") and the
+     `features` / `refresh` fields of activity.lua (timing only, so no Permit game control; companion 0.23.0+).
+     "Refresh now" (`COST.refresh`) runs one slow cycle and one fast export with the vehicles, paused parts
+     included. The "Status button" param (rev 26-32) is gone: the button is how the mod is controlled. live.lua carries `features = {on, param}`, the
      collector stores it in `snapshot.features` on change and every 5 minutes, `/api/cost` returns the newest. Names are kept short on purpose: the game's settings
      panel puts the widget to the right of the name on a fixed width, long names push the buttons out of view.
    - **publishing / updating on mod.io** (author only): edit `mod/tf3_dashboard_export` in this repo (bump

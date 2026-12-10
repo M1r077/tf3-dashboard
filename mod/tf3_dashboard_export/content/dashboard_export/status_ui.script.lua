@@ -1,6 +1,6 @@
--- Status button and window: a small button in the game's mod button area (the same place other mods put
--- theirs), coloured by the state of the export, and a window with the state of the export and the current mod
--- settings. Read-only: settings are changed in the game's mod menu when loading the game, like any other mod.
+-- Dashboard button and window: a button in the game bar at the bottom, next to Layer Control (rev 33), and a window
+-- in the look of Layer Control with the state of the export, switches to pause the costly parts of the export for
+-- this game (not saved: the next load starts from the mod settings), "Refresh now", and the settings chosen at load.
 --
 -- Nothing here runs per frame. The button is rendered once and re-rendered when the export script fires
 -- "TF3DashboardStatus" (only when the state changes). The window reads the script state once when it opens
@@ -27,12 +27,12 @@ local SETTINGS = {
 	{ key = "feat_catalogue", name = "param_feat_catalogue_name", tooltip = "param_feat_catalogue_tooltip", labels = { "param_on", "param_off" } },
 	{ key = "feat_journal", name = "param_feat_journal_name", tooltip = "param_feat_journal_tooltip", labels = { "param_on", "param_off" } },
 	{ key = "feat_overlength", name = "param_feat_overlength_name", tooltip = "param_feat_overlength_tooltip", labels = { "param_on", "param_off" } },
-	{ key = "status_button", name = "param_status_button_name", tooltip = "param_status_button_tooltip", labels = { "param_shown", "param_hidden" } },
 }
 local COLORS = {
 	ok = { 0.30, 0.75, 0.40, 1 },
 	error = { 0.85, 0.30, 0.25, 1 },
 	starting = { 0.55, 0.55, 0.55, 1 },
+	paused = { 0.96, 0.73, 0.18, 1 },
 }
 local WIDTH = 420
 local WRAP = 52  -- characters per line for the small texts (TextViews do not wrap by themselves; 420 px, body font)
@@ -103,14 +103,47 @@ local function ago(now, t)
 end
 
 local function stateLine(st)
-	if st == nil then return tr("status_unknown"), COLORS.starting end
+	if st == nil then return tr("status_unknown"), "dw-dot-starting" end
 	if st.state == "ok" then
 		local a = ago(st.now, st.last_ok)
-		return tr("status_ok") .. (a and (" (" .. a .. ")") or ""), COLORS.ok
+		return tr("status_ok") .. (a and (" (" .. a .. ")") or ""), "dw-dot-ok"
 	elseif st.state == "error" then
-		return tr("status_error"), COLORS.error
+		return tr("status_error"), "dw-dot-error"
 	end
-	return tr("status_starting"), COLORS.starting
+	return tr("status_starting"), "dw-dot-starting"
+end
+
+-- rev 33: what can be paused, in the order of the window. Each switch names the parts of the cost gauge it saves.
+local PAUSES = {
+	{ key = "feat_vehicles", parts = { "fast_build", "fast_write" } },
+	{ key = "feat_slow", parts = { "slow_collect", "slow_write" } },
+	{ key = "feat_geo", parts = { "geo", "geo_check" } },
+	{ key = "feat_heightmap", parts = { "heightmap" } },
+	{ key = "feat_line_paths", parts = { "line_paths" } },
+	{ key = "feat_journal", parts = { "journal" } },
+	{ key = "feat_catalogue", parts = { "catalogue" } },
+	{ key = "feat_overlength", parts = {} },
+}
+
+-- ms per frame of the given parts over the last measured minute; nil without a measure yet
+local function partsCost(cost, parts)
+	if type(cost) ~= "table" or type(cost.parts) ~= "table" or not cost.frames or cost.frames <= 0 or #parts == 0 then return nil end
+	local ms = 0
+	for _, p in ipairs(cost.parts) do
+		for _, n in ipairs(parts) do if p.name == n then ms = ms + (p.ms or 0) end end
+	end
+	return ms / cost.frames
+end
+local function fmtMs(ms)
+	if ms == nil then return "" end
+	return string.format(ms < 0.1 and "%.2f ms" or "%.1f ms", ms)
+end
+
+local function send(name, param)
+	local ok, res = pcall(api.gui.fireGuiScriptEvent, UI_ID, name, param or {})
+	if ok and type(res) == "table" then return res end
+	print("[dashboard_export] " .. name .. " failed: " .. tostring(ok and type(res) or res))
+	return nil
 end
 
 local StatusWindow
@@ -123,7 +156,14 @@ local function closeWindow()
 	if openState then pcall(function() openState:set(false) end) end
 end
 
-StatusWindow = react.RegisterWrapperRecipe("TF3DashboardStatusWindow", builtin.Window, function()
+-- the classes below are styled by status_ui.css.lua, in the look of Layer Control (night blue, gold)
+local function block(class, layout) return builtin.Component { meta = { class = class }, layout = layout } end
+local function hrow(c) return builtin.BoxLayout { orientation = builtin.type.Orientation.Horizontal, children = c, meta = { class = "dw-row" } } end
+local function fill() return builtin.BoxLayout { orientation = builtin.type.Orientation.Horizontal, children = {}, meta = { class = "dw-fill" } } end
+local function label(s) return text(s, "dw-label") end
+local function sub(s) return text(wrap(s, WRAP), "dw-sub") end
+
+local Panel = react.RegisterRecipe("TF3DashboardPanel", function()
 	local data = react.useState(nil)
 	-- a failed read (nil) keeps what is shown. Note: react.onStepTimer is not an option for the refresh, inside a
 	-- deferred step api.gui.fireGuiScriptEvent answers "API is currently restricted" (build 40420); the export script
@@ -137,68 +177,135 @@ StatusWindow = react.RegisterWrapperRecipe("TF3DashboardStatusWindow", builtin.W
 
 	local d = data:old()
 	local st = d and d.status or nil
-	local line, color = stateLine(st)
-	local children = {}
+	local line, dot = stateLine(st)
 
-	-- state
-	children[#children + 1] = row({
-		builtin.Component { meta = { styleSheet = style({ size = { 10, 10 }, backgroundColor = color }) }, layout = column({}) },
-		text(line, "font-scale-body", { styleSheet = style({ padding = { 0, 8, 0, 0 } }) }),
-	})
+	-- card 1: state of the export
+	local s1 = { label(tr("dw_section_state")) }
+	s1[#s1 + 1] = hrow({ block("dw-dot, " .. dot, hrow({})), text(line, "dw-text") })
 	if st and st.state == "error" then
-		if st.last_error then
-			children[#children + 1] = text(wrap(st.last_error, WRAP), "font-scale-small")
-		end
-		children[#children + 1] = text(wrap(tr("status_error_help"), WRAP), "font-scale-small")
-	end
-	if st and st.folder then
-		children[#children + 1] = text(tr("status_folder"), "font-scale-small", { styleSheet = style({ padding = { 6, 0, 0, 0 } }) })
-		children[#children + 1] = text(wrapPath(st.folder, WRAP), "font-scale-small")
+		if st.last_error then s1[#s1 + 1] = sub(st.last_error) end
+		s1[#s1 + 1] = sub(tr("status_error_help"))
 	end
 	if st then
 		local a = ago(st.now, st.companion_seen)
-		children[#children + 1] = text(a and (tr("status_companion_seen") .. " " .. a) or tr("status_companion_never"), "font-scale-small")
+		s1[#s1 + 1] = text(a and (tr("status_companion_seen") .. " " .. a) or tr("status_companion_never"), "dw-sub")
+	end
+	if st and st.folder then
+		s1[#s1 + 1] = text(tr("status_folder"), "dw-sub")
+		s1[#s1 + 1] = text(wrapPath(st.folder, WRAP), "dw-sub")
 	end
 
-	-- settings (read-only)
-	children[#children + 1] = text(tr("status_settings"), "font-scale-title-2", { styleSheet = style({ padding = { 10, 0, 4, 0 } }) })
-	children[#children + 1] = text(wrap(tr("status_settings_help"), WRAP), "font-scale-small")
+	-- card 2: what the mod collects; a chip per costly part, gold = running
+	local f = d and d.features or nil
+	local s2 = { label(tr("dw_section_pause")), sub(tr("dw_pause_help")) }
+	if f and f.on then
+		for _, p in ipairs(PAUSES) do
+			local key = p.key
+			if f.on[key] ~= nil then
+				local on = f.on[key] ~= false
+				local ms = partsCost(d.cost, p.parts)
+				s2[#s2 + 1] = hrow({
+					builtin.Button {
+						meta = { class = on and "dw-chip, dw-on" or "dw-chip", tooltip = tr("dw_tip_" .. key) },
+						content = text(tr(on and "dw_running" or "dw_paused")),
+						onClick = function()
+							local res = send("set_feature", { feature = key, on = not on })
+							if res ~= nil then data:set(res) end
+						end,
+					},
+					text(tr("dw_name_" .. key), "dw-text"),
+					fill(),
+					text(on and fmtMs(ms) or "", "dw-sub"),
+				})
+			end
+		end
+	else
+		s2[#s2 + 1] = sub(tr("status_unknown"))
+	end
+	s2[#s2 + 1] = hrow({
+		builtin.Button {
+			meta = { class = "dw-btn", tooltip = tr("dw_refresh_tip") },
+			content = text(tr(d and d.refreshing and "dw_refreshing" or "dw_refresh")),
+			onClick = function()
+				local res = send("refresh", {})
+				if res ~= nil then data:set(res) end
+			end,
+		},
+		fill(),
+	})
+	s2[#s2 + 1] = sub(tr("dw_pause_note"))
+
+	-- card 3: settings chosen at load (read-only, as before)
+	local s3 = { label(tr("status_settings")), sub(tr("status_settings_help")) }
 	for _, s in ipairs(SETTINGS) do
 		local current = d and d.current and d.current[s.key] or nil
-		local label = current and s.labels[current] or nil
-		local shown = label and (label:match("^param_") and tr(label) or label) or "-"
-		children[#children + 1] = row({
-			text(tr(s.name), "font-scale-body", { tooltip = tr(s.tooltip), styleSheet = style({ size = { 220, 26 }, padding = { 2, 0, 0, 0 } }) }),
-			text(shown, "font-scale-body", { styleSheet = style({ size = { WIDTH - 24 - 220, 26 }, padding = { 2, 0, 0, 0 } }) }),
-		})
+		local lab = current and s.labels[current] or nil
+		local shown = lab and (lab:match("^param_") and tr(lab) or lab) or "-"
+		s3[#s3 + 1] = hrow({ text(tr(s.name), "dw-text", { tooltip = tr(s.tooltip) }), fill(), text(shown, "dw-sub") })
 	end
 
+	-- a recipe must return a layout ("Recipe child must be a layout" for a bare Component)
+	return hrow({ block("dw-root", column({ block("dw-card", column(s1)), block("dw-card", column(s2)), block("dw-card", column(s3)) })) })
+end)
+
+StatusWindow = react.RegisterWrapperRecipe("TF3DashboardStatusWindow", builtin.Window, function()
 	return builtin.Window {
 		id = "tf3-dashboard-status-window",
 		title = tr("status_title"),
 		closable = true, movable = true, pinnable = false,
-		onClose = closeWindow, initialX = 0.5, initialY = 0.5,
-		content = builtin.Component { meta = { styleSheet = style({ padding = { 12, 12, 12, 12 }, size = { WIDTH, -1 } }) }, layout = column(children) },
+		-- docked top right on opening, like Layer Control and the game's entity windows
+		onClose = closeWindow, initialX = 1, initialY = 0,
+		content = Panel({}),
 	}
 end)
 
-local MainButton = react.RegisterRecipe("TF3DashboardStatusButton", function()
+-- the button in the game bar at the bottom, next to Layer Control (GameBarInfoDisplayExtension, rev 33; up to rev 32
+-- it sat in the mod button area at the top)
+local function plugin(extModule, extField, name, fn)
+	local ok, m = pcall(ug_require, extModule)
+	local ep = ok and type(m) == "table" and m[extField] or nil
+	if ep then
+		local okR, r = pcall(react.RegisterPluginRecipe, ep, name, fn)
+		if okR then return r end
+		print("[dashboard_export] " .. name .. ": RegisterPluginRecipe failed: " .. tostring(r))
+	end
+	return react.RegisterRecipe(name, fn)
+end
+
+local MainButton = plugin("::/gui/game_bar/game_bar_widgets.tl", "GameBarInfoDisplayExtension", "TF3DashboardStatusButton", function()
 	local state = react.useState("starting")
-	local hidden = react.useState(false)
+	local paused = react.useState(0)  -- 0 none, 1 some parts, 2 all (STATUS.paused in the export script)
+	local phase = react.useState(false)
 	local open = react.useState(windowOpen)
 	openState = open
 	react.onMount(function()
 		local d = readState()
 		if d and d.status then state:set(d.status.state) end
-		if d and d.current and d.current.status_button == 2 then hidden:set(true) end  -- mod setting "Status button: Hidden"
 	end)
 	react.onEvent(STATUS_EVENT, function(_, param)
-		if type(param) == "table" and param.state then state:set(param.state) end
+		if type(param) == "table" then
+			if param.state then state:set(param.state) end
+			paused:set(type(param.paused) == "number" and param.paused or 0)
+		end
 	end)
-	if hidden:old() then return row({}) end
-	-- the game's dark square like the other mods' buttons (status_ui.css.lua); a red underline only when the export fails
-	local meta = { class = "tf3-dashboard-status-button", tooltip = tr("status_button_tip") }
-	if state:old() == "error" then meta.styleSheet = style({ borderColor = COLORS.error, borderWidth = { 0, 0, 2, 0 } }) end
+	-- blink while paused: the open highlight on and off, every 1.2 s for some parts, every 0.4 s when all are paused.
+	-- The timer only sets local state (no fireGuiScriptEvent in a deferred step, see the window above).
+	local ticks = react.useState(0)
+	react.onStepTimer(function()
+		local p = paused:old()
+		if p == 0 then
+			if phase:old() then phase:set(false) end
+			return
+		end
+		local n = ticks:old() + 1
+		ticks:set(n)
+		if n % (p == 2 and 2 or 6) == 0 then phase:set(not phase:old()) end
+	end, 0.2)
+	-- same look as Layer Control's button; red highlight when the export fails, the open highlight blinking while paused
+	local class = "tf3-dashboard-status-button"
+	if state:old() == "error" then class = class .. ", dw-err"
+	elseif paused:old() > 0 and phase:old() and not open:old() then class = class .. ", dw-blink" end
+	local meta = { class = class, tooltip = tr("status_button_tip") }
 	return row({ builtin.ToggleButton {
 		meta = meta,
 		value = open:old() and 1 or 0,

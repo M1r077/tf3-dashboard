@@ -787,7 +787,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     if (o.balance_prev && o.balance_prev.balance != null) { const d = f.balance - o.balance_prev.balance; bd.textContent = (d >= 0 ? "+" : "") + money(d) + " / " + ago(o.balance_prev.real_time); bd.className = "s " + (d >= 0 ? "mpos" : "mneg"); } else bd.textContent = "";
     const ec = $("#errors-card"); if (o.errors && o.errors.length) { ec.style.display = ""; $("#errors-list").textContent = o.errors.map(x => `${x.section}: ${x.error}`).join("\n"); } else ec.style.display = "none";
     updateCmdUi(o);
-    renderOffline(o); renderCollectorErrors(o); renderNewMap(o);
+    renderOffline(o); renderCollectorErrors(o); renderNewMap(o); renderPaused(o);
     // the mod says the camera path ended (or the player grabbed the camera): forget the travelling, stop the music
     // Only once the mod has been seen playing it: a snapshot written before the mod read the command (the mod polls,
     // the snapshot comes every 2 s, more under load) has no path yet, and was taken for "ended" after 4 s - the music
@@ -2609,24 +2609,37 @@ const rgbLit = (r, g, b, minY = 0.42) => {
   // mod's share of the game's frame, then each part with what it is for, so a player sees what to turn off first.
   const COST_PARTS = ["slow_collect", "slow_write", "fast_build", "fast_write", "geo", "geo_check", "heightmap", "catalogue", "journal", "line_paths", "line_detail", "poll"];
   let costReport = "";
-  // feature switches (mod rev 25+): what the mod collects. Set in the mod settings at load; switched here for this game
-  // (set_feature command, so only with "Permit game control"), until the save is loaded again.
-  const FEATS = ["feat_overlength", "feat_line_paths", "feat_geo", "feat_heightmap", "feat_journal", "feat_catalogue"];
+  // feature switches (mod rev 25+): what the mod collects. Set in the mod settings at load; switched here for this game,
+  // until the save is loaded again. Rev 33: also the slow cycle and the vehicles, sent with the activity hint (timing
+  // only, so no "Permit game control"); older mods only take the set_feature command.
+  const FEATS = ["feat_slow", "feat_vehicles", "feat_overlength", "feat_line_paths", "feat_geo", "feat_heightmap", "feat_journal", "feat_catalogue"];
+  const FEAT_NEW = { feat_slow: "slow", feat_vehicles: "veh" };  // rev 33 switches: label keys feat_n_slow / feat_d_slow ...
+  const featRev33 = (f) => !!(f && f.on && "feat_slow" in f.on);
+  const featName = (k) => FEAT_NEW[k] ? t("feat_n_" + FEAT_NEW[k]) : t("feat_n." + k);
+  const featDesc = (k) => FEAT_NEW[k] ? t("feat_d_" + FEAT_NEW[k]) : t("feat_d." + k);
+  async function setFeats(f, on) {  // f = { key: bool }
+    if (featRev33(state.feats)) {
+      try { const r = await fetch("/api/activity", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ features: f }) }); return (await r.json()).ok === true; } catch (e) { return false; }
+    }
+    let ok = true;
+    for (const [k, v] of Object.entries(f)) if (!FEAT_NEW[k]) ok = (await cmdAndWait("set_feature", { feature: k, on: v })) && ok;
+    return ok;
+  }
   function featsHtml(f) {
     const head = `<h4 class="feat-title">${esc(t("feat_title"))}</h4>`;
     if (!f || !f.on) return head + `<p class="setnote">${esc(t("feat_old"))}</p>`;
-    const off = !cmd.enabled || cmd.accepted === 0;
-    return head + `<p class="setnote">${esc(t("feat_hint"))}</p>` + (off ? `<div class="cmdhint">${ico("alert", "sm")}<span>${esc(t("feat_cmd_off"))}</span></div>` : "") +
-      `<div class="feats">${FEATS.map(k => {
+    const off = !featRev33(f) && (!cmd.enabled || cmd.accepted === 0);
+    return head + `<p class="setnote">${esc(t(featRev33(f) ? "feat_via_hint" : "feat_hint"))}</p>` + (off ? `<div class="cmdhint">${ico("alert", "sm")}<span>${esc(t("feat_cmd_off"))}</span></div>` : "") +
+      `<div class="feats">${FEATS.filter(k => k in f.on).map(k => {
         const on = f.on[k] !== false, par = !f.param || f.param[k] !== false;
         return `<label class="feat${on ? "" : " is-off"}"><input type="checkbox" data-feat="${k}" ${on ? "checked" : ""} ${off ? "disabled" : ""}>
-          <span><b>${esc(t("feat_n." + k))}</b>${on !== par ? ` <span class="muted">${esc(t(par ? "feat_live_off" : "feat_live_on"))}</span>` : ""}<br><span class="muted">${esc(t("feat_d." + k))}</span></span></label>`;
+          <span><b>${esc(featName(k))}</b>${on !== par ? ` <span class="muted">${esc(t(par ? "feat_live_off" : "feat_live_on"))}</span>` : ""}<br><span class="muted">${esc(featDesc(k))}</span></span></label>`;
       }).join("")}</div>`;
   }
   function bindFeats(el) {
     $$("input[data-feat]", el).forEach(inp => inp.addEventListener("change", async () => {
       inp.disabled = true;
-      const ok = await sendCmd("set_feature", { feature: inp.dataset.feat, on: inp.checked });
+      const ok = await setFeats({ [inp.dataset.feat]: inp.checked });
       if (!ok) inp.checked = !inp.checked;
       setTimeout(() => { if ($("#settings").classList.contains("open")) renderCost(); }, 3000);  // the next live.lua carries the new state
     }));
@@ -2780,6 +2793,25 @@ const rgbLit = (r, g, b, minY = 0.42) => {
 
   // the collector failed to record something in the last 24 h (db/collector_errors.log): a red bar nobody can miss.
   // 0.6.1-0.6.3 lost the slow history on older databases for three releases because the only sign was that log file
+  // mod rev 33: parts of the export paused in the game (Dashboard window) or here: one line saying what the pages no
+  // longer refresh, and "Refresh now" (one full collection, the parts stay paused). The map parts have their own switch.
+  const PAUSE_BAR = ["feat_slow", "feat_vehicles", "feat_journal", "feat_catalogue", "feat_overlength"];
+  let refreshAsked = 0;
+  function renderPaused(o) {
+    const bar = $("#paused-bar"); if (!bar) return;
+    state.feats = o && o.features;
+    const f = state.feats, off = f && f.on ? PAUSE_BAR.filter(k => f.on[k] === false && (!f.param || f.param[k] !== false)) : [];
+    bar.style.display = off.length ? "" : "none";
+    if (!off.length) return;
+    const busy = Date.now() - refreshAsked < 8000;
+    $("#paused-text").textContent = t("paused_bar", { list: off.map(featName).join(", ") });
+    const b = $("#paused-refresh"); b.disabled = busy; b.textContent = t(busy ? "paused_refreshing" : "paused_refresh");
+  }
+  $("#paused-refresh").addEventListener("click", async () => {
+    refreshAsked = Date.now(); renderPaused({ features: state.feats });
+    try { await fetch("/api/activity", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh: true }) }); } catch (e) { /* server stopped */ }
+    setTimeout(() => refresh(), 3000); setTimeout(() => refresh(), 8000);
+  });
   function renderCollectorErrors(o) {
     const bar = $("#errors-bar"); if (!bar) return;
     const e = o && o.collector_errors;
@@ -2803,7 +2835,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
   function paintMapOn() {
     const on = mapOn(), sec = $("#tab-map"), note = $("#map-off-note");
     $("#map-on").checked = on; sec.classList.toggle("map-off", !on); note.hidden = on;
-    if (!on) note.innerHTML = `<b>${esc(t("map_off_title"))}</b><br>${esc(t(cmdOff() ? "map_off_note_nocmd" : "map_off_note"))}`;
+    if (!on) note.innerHTML = `<b>${esc(t("map_off_title"))}</b><br>${esc(t(cmdOff() && !featRev33(state.feats) ? "map_off_note_nocmd" : "map_off_note"))}`;
   }
   async function cmdAndWait(name, args) {  // one cmd.lua at a time: the next one would overwrite it before the mod reads it
     if (!(await sendCmd(name, args))) return false;
@@ -2815,7 +2847,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     return false;
   }
   async function setMapFeats(on) {
-    if (cmdOff()) return;
+    if (cmdOff() && !featRev33(state.feats)) return;
     let keys;
     if (on) { try { keys = JSON.parse(localStorage.getItem("tf3.mapFeatsOff") || "[]"); } catch (e) { keys = []; } }
     else {
@@ -2824,7 +2856,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       keys = MAP_FEATS.filter(k => f.on[k] !== false);
       localStorage.setItem("tf3.mapFeatsOff", JSON.stringify(keys));
     }
-    for (const k of keys) await cmdAndWait("set_feature", { feature: k, on });
+    if (keys.length) await setFeats(Object.fromEntries(keys.map(k => [k, on])));
     if (on) localStorage.removeItem("tf3.mapFeatsOff");
   }
   function freeMap() {  // drop what the map holds (decoded terrain can be tens of MB); reloaded when switched on

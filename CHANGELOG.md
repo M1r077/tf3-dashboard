@@ -2,6 +2,13 @@
 
 Mod revision and companion version are released together (see README, Install). Public notes on mod.io carry the latest entry only.
 
+## Companion 0.23.0 - unreleased (mod revision 33)
+
+- Dashboard window in the game. The mod's button moves to the game bar at the bottom, next to Layer Control, and opens a window in the look of our mods: state of the export, a switch for each costly part with its measured cost per frame, "Refresh now", and the settings chosen at load. Paused parts: vehicles, lines/stations/towns/industries (the slow cycle), the three map parts, the finance journal, the vehicle catalogue and the long vehicle check. Time, money, alerts, the camera and the dashboard's commands always keep running, so the dashboard can still point at a line or a vehicle. Pauses hold for this game only and nothing goes into the savegame: the next load starts again from the mod settings. The button gets a gold underline while something is paused. Thanks to bottle405 for the idea.
+- The "Status button: Shown / Hidden" setting is gone: the button is now how the mod is controlled.
+- Companion: the same switches in Settings, now including vehicles and the slow cycle, and they no longer need "Permit game control" (they change when the mod works, never the game). The Map switch pauses the map parts the same way. A bar under the figures says what is paused, with a "Refresh now" button: one full collection, then the parts stay paused.
+- Mod revision 33 works with older companions (they ignore the new switches); companion 0.23.0 falls back to the old command with older mod revisions.
+
 ## Companion 0.22.0 - 7 December 2026 (mod revision 32)
 
 - Units follow the game. Mod revision 32 exports the game's "Distance and Speed Units" option (`api.util.getAppConfig().distanceSpeedUnit`, read the same way as the game's own UI scripts). Set to Imperial, the dashboard shows speeds in mph, distances in miles, platform and train lengths, ruler heights and short ruler distances in feet, town areas in mi², the map scale bar as 1 mi, and the Excel export uses the same units. The "Stuck" tooltip gives its threshold as 1 mph, and the camera views show their position and distance in the same units. Weights stay in tonnes, as in the game: the option only covers distances and speeds. No dashboard setting to add. Thanks to Maverick_Mach10 for the request and the list of places to change.

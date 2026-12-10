@@ -58,10 +58,10 @@ local PARAM_VALUES = {
 	-- feature switches (rev 25): what the mod collects, all on by default; the dashboard can flip them live (COST.on)
 	feat_geo = { true, false }, feat_heightmap = { true, false }, feat_line_paths = { true, false },
 	feat_catalogue = { true, false }, feat_journal = { true, false }, feat_overlength = { true, false },
-	status_button = { true, false },  -- rev 26: the status button in the game's mod button area, shown or hidden
+	-- rev 26-32 had status_button (shown / hidden); rev 33 dropped it: the button is how the mod is controlled now
 }
 local PARAM_DEFAULT_INDEX = { interval_fast = 2, interval_slow = 2, export_vehicles = 1, accept_commands = 1, debug_log = 1,
-	feat_geo = 1, feat_heightmap = 1, feat_line_paths = 1, feat_catalogue = 1, feat_journal = 1, feat_overlength = 1, status_button = 1 }
+	feat_geo = 1, feat_heightmap = 1, feat_line_paths = 1, feat_catalogue = 1, feat_journal = 1, feat_overlength = 1 }
 local CMD_FILE = PREFIX .. "cmd"
 
 -- Settings are the mod parameters chosen when the game was loaded (api.engine.config.getModParams, read-only during
@@ -99,13 +99,13 @@ local function setStatus(state, err)
 	elseif state == "error" then status.last_error = tostring(err) end
 	if status.state ~= state then
 		status.state = state
-		pcall(api.gui.fireReactEvent, STATUS.EVENT, { state = state })
+		pcall(api.gui.fireReactEvent, STATUS.EVENT, { state = state, paused = STATUS.paused and STATUS.paused() })
 	end
 end
 local function statusTick(now)
 	if now - lastStatusTick < STATUS.TICK then return end
 	lastStatusTick = now
-	pcall(api.gui.fireReactEvent, STATUS.EVENT, { state = status.state })
+	pcall(api.gui.fireReactEvent, STATUS.EVENT, { state = status.state, paused = STATUS.paused and STATUS.paused() })
 end
 
 local function log(...)
@@ -139,18 +139,43 @@ end
 
 -- feature switches: the mod param chosen at load, unless the dashboard switched it during this game (set_feature;
 -- not saved, the next load starts from the mod params again)
-COST.FEATS = { "feat_geo", "feat_heightmap", "feat_line_paths", "feat_catalogue", "feat_journal", "feat_overlength" }
+-- rev 33: feat_slow (the slow cycle: lines, stations, towns, industries, depots) and feat_vehicles (vehicles in the
+-- fast export; its mod param is export_vehicles) can be paused too, from the Dashboard window in the game or from the
+-- dashboard. What costs nothing never pauses: time, money, alerts, camera, commands.
+COST.FEATS = { "feat_slow", "feat_vehicles", "feat_geo", "feat_heightmap", "feat_line_paths", "feat_catalogue", "feat_journal", "feat_overlength" }
 COST.live = {}
+local function featParam(key)
+	if key == "feat_vehicles" then return options().export_vehicles ~= false end
+	return options()[key] ~= false
+end
 function COST.on(key)
 	local v = COST.live[key]
 	if v ~= nil then return v end
-	return options()[key] ~= false
+	return featParam(key)
 end
 -- for live.lua: { on = { key = bool }, param = { key = bool } } (param = the mod setting, to tell a live change apart)
 function COST.features()
 	local on, param = {}, {}
-	for _, k in ipairs(COST.FEATS) do on[k] = COST.on(k); param[k] = options()[k] ~= false end
+	for _, k in ipairs(COST.FEATS) do on[k] = COST.on(k); param[k] = featParam(k) end
 	return { on = on, param = param }
+end
+function COST.set(key, on, from)
+	local known = false
+	for _, f in ipairs(COST.FEATS) do if f == key then known = true end end
+	if not known then error("unknown feature") end
+	if type(on) ~= "boolean" then error("on must be true or false") end
+	COST.live[key] = on
+	log("feature " .. key .. (on and " on" or " off") .. " (from " .. tostring(from) .. ", until the game is reloaded)")
+end
+-- "Refresh now": one slow cycle and one fast export with the vehicles, even when they are paused
+COST.want = { slow = false, vehicles = false }
+function COST.refresh()
+	COST.want.slow, COST.want.vehicles = true, true
+end
+-- the button's gold underline: a part paused from the window or the dashboard (not one off in the mod settings)
+function STATUS.paused()
+	for _, k in ipairs(COST.FEATS) do if COST.live[k] == false and featParam(k) then return true end end
+	return false
 end
 
 function COST.add(name, dt)
@@ -2927,7 +2952,8 @@ local function buildSnapshot(player, names)
 	section(snap, "time", collectTime)
 	section(snap, "finance", function() return collectFinance(player) end)
 	section(snap, "alerts", function() return collectAlerts(player) end)
-	if options().export_vehicles then
+	if COST.on("feat_vehicles") or COST.want.vehicles then
+		COST.want.vehicles = false
 		section(snap, "vehicles", collectVehicles)
 	end
 	-- cosmetic: no entry in snap.errors if the camera API is missing (the dashboard then hides the views panel)
@@ -3332,13 +3358,7 @@ local COMMANDS = {
 	ping = function() return true end,
 	-- feature switch for this game (rev 25): args.feature = one of COST.FEATS, args.on = true/false
 	set_feature = function(args)
-		local k = args and args.feature
-		local known = false
-		for _, f in ipairs(COST.FEATS) do if f == k then known = true end end
-		if not known then error("unknown feature") end
-		if type(args.on) ~= "boolean" then error("args.on must be true or false") end
-		COST.live[k] = args.on
-		log("feature " .. k .. (args.on and " on" or " off") .. " (from the dashboard, until the game is reloaded)")
+		COST.set(args and args.feature, args and args.on, "a dashboard command")
 		return true
 	end,
 }
@@ -3374,6 +3394,16 @@ local function pollActivity(now)
 	ACTIVITY.lastId = a.id
 	if type(a.line) == "number" then LD.want = a.line end
 	if type(a.town) == "number" then CACHE.townWant = a.town end  -- town panel opened: its reachability next cycle
+	-- rev 33: pause / resume switches and "Refresh now" from the dashboard. Through the activity hint, not a command:
+	-- they change when the mod works, never the game, so they do not need "Permit game control"
+	if type(a.features) == "table" then
+		for k, on in pairs(a.features) do
+			local okS, errS = pcall(COST.set, k, on, "the dashboard")
+			if not okS then debug("feature switch refused:", tostring(errS)) end
+		end
+		if a.refresh ~= true and a.line == nil and a.town == nil then return false end
+	end
+	if a.refresh == true then COST.refresh() end
 	-- quiet (rev 30): the dashboard only refreshes the open line's detail (every 10 s), the player is not interacting,
 	-- so no relaxed budget and no slow cycle restart
 	if a.quiet == true and type(a.line) == "number" then return false end
@@ -3478,8 +3508,12 @@ function COST.export(now)
 	-- While the player is busy on the dashboard (activity hint) a cycle is started early and run with a much larger
 	-- per-frame budget, and the slow files are flushed in one go: the hitch lands while nobody watches the game.
 	local due = (now - lastSlow) >= o.interval_slow or (active and (now - lastSlow) >= ACTIVITY.MIN_AGE)
+	-- paused (rev 33): no new cycle, except the very first one (the fast export waits for it) and "Refresh now"
+	if slowCache ~= nil and not COST.on("feat_slow") then due = false end
+	if COST.want.slow then due = true end
 	if slowJob == nil and slowPending == nil and due then
 		lastSlow = now
+		COST.want.slow = false
 		local ok, err = pcall(function()
 			local names, keys = cargoNames(true)
 			gameLanguage(true)
@@ -3660,7 +3694,7 @@ end
 -- the saved state through handleEvent; the window did not follow the engine-side state reliably, so it was dropped.)
 -- The event name has to be subscribed on the engine side for gui events to reach guiHandleEvent at all.
 local UI_ID = "TF3_DASHBOARD_EXPORT"
-local UI_EVENTS = { "read" }
+local UI_EVENTS = { "read", "set_feature", "refresh" }
 
 local function paramIndex(key, value)
 	for i, v in ipairs(PARAM_VALUES[key] or {}) do if v == value then return i end end
@@ -3672,8 +3706,17 @@ function script.handleEvent(_userParams, state, _src, id, _name, _param)
 	if id == "" then for _, ev in ipairs(UI_EVENTS) do pcall(function() state:subscribeToEvent(ev) end) end end
 end
 
-function script.guiHandleEvent(_userParams, _state, _guiState, _src, id, name, _param)
-	if id ~= UI_ID or name ~= "read" then return nil end
+function script.guiHandleEvent(_userParams, _state, _guiState, _src, id, name, param)
+	if id ~= UI_ID then return nil end
+	-- rev 33: the Dashboard window pauses and resumes the costly parts, and asks for a refresh
+	if name == "set_feature" then
+		local okS, errS = pcall(COST.set, type(param) == "table" and param.feature, type(param) == "table" and param.on, "the Dashboard window")
+		if not okS then log("feature switch refused:", tostring(errS)) end
+	elseif name == "refresh" then
+		COST.refresh()
+	elseif name ~= "read" then
+		return nil
+	end
 	local o = options()
 	local current = {}
 	for key in pairs(PARAM_VALUES) do current[key] = paramIndex(key, o[key]) end
@@ -3682,6 +3725,9 @@ function script.guiHandleEvent(_userParams, _state, _guiState, _src, id, name, _
 		status = { state = status.state, last_ok = status.last_ok, last_error = status.last_error,
 			companion_seen = status.companion_seen, folder = status.folder, now = os.time() },
 		current = current,
+		features = COST.features(),
+		cost = COST.report,  -- the last minute's measure: per part, so the window shows what each switch saves
+		refreshing = COST.want.slow or slowJob ~= nil or nil,
 	}
 end
 

@@ -81,9 +81,23 @@
   }
   const pinnedHomes = () => [...new Set($$(".card[data-home]").filter(c => pinned.has(c.dataset.panel)).map(c => c.dataset.home))];
   function save() { localStorage.setItem(KEY, JSON.stringify(store)); }
-  function tabOf(container) { return container.dataset.layout; }
+  // a tab whose detail floats (drawer.js, class drawer-mode) has a second layout "<tab>:free" without the detail: the
+  // grid seen when nothing is selected. Docked, the tab's own layout (table and detail side by side) applies.
+  function tabOf(container) { return container.dataset.layout + (container.classList.contains("drawer-mode") ? ":free" : ""); }
   function emit(container) { listeners.forEach(fn => { try { fn(container); } catch (e) { console.error(e); } }); }
-  const cardsOf = (container) => $$(":scope > .card[data-panel]", container);
+  const cardsOf = (container) => $$(":scope > .card[data-panel]", container).filter(c => !(container.classList.contains("drawer-mode") && c.classList.contains("sticky")));
+  /** Starting layout of a "<tab>:free" grid: the tab's layout (saved or shipped) without the detail, each card
+      widened to the right edge when nothing else sits beside it - the table takes the room the detail had. */
+  function freePreset(key) {
+    if (!key.endsWith(":free")) return null;
+    const base = key.slice(0, -5);
+    const src = store[base] && store[base].v === 2 ? Object.fromEntries(Object.entries(store[base].panels).filter(([, p]) => !p.hidden).map(([id, p]) => [id, [p.x, p.y, p.w, p.h]])) : PRESET[base];
+    if (!src) return null;
+    const cn = $(`.panels[data-layout="${base}"]`), keep = new Set(cn ? cardsOf(cn).map(c => c.dataset.panel) : []);
+    const its = Object.entries(src).filter(([id]) => keep.has(id)).map(([id, g]) => ({ id, x: g[0], y: g[1], w: g[2], h: g[3] }));
+    its.forEach(it => { const right = its.filter(o => o !== it && o.x >= it.x + it.w && o.y < it.y + it.h && it.y < o.y + o.h); it.w = right.length ? Math.min(...right.map(o => o.x)) - it.x : COLS - it.x; });
+    return Object.fromEntries(its.map(it => [it.id, [it.x, it.y, it.w, it.h]]));
+  }
 
   // ---------------------------------------------------------------- geometry helpers
   const overlap = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -156,9 +170,10 @@
   function stateOf(container) {
     const tab = tabOf(container), def = defaults(container);
     let st = store[tab];
-    if (!st && PRESET[tab]) {
+    const pre = PRESET[tab] || freePreset(tab);
+    if (!st && pre) {
       st = { v: 2, panels: {} };
-      for (const [id, g] of Object.entries(PRESET[tab])) if (def.order.includes(id)) st.panels[id] = { x: g[0], y: g[1], w: g[2], h: g[3], hidden: false };
+      for (const [id, g] of Object.entries(pre)) if (def.order.includes(id)) st.panels[id] = { x: g[0], y: g[1], w: g[2], h: g[3], hidden: false };
       store[tab] = st; save();
     }
     if (!st || st.v !== 2) {
@@ -384,11 +399,11 @@
     $$(".panels[data-layout]").forEach(undecorate); const b = $("#layout-btn"); if (b) b.classList.remove("open"); $$(".panels[data-layout]").forEach(emit);
   }
   function toggleEdit() { editing ? exitEdit() : enterEdit(); }
-  function reset(tab) { delete store[tab]; save(); $$(`.panels[data-layout="${tab}"]`).forEach(cn => { apply(cn); emit(cn); }); }
+  function reset(tab) { delete store[tab]; delete store[tab + ":free"]; save(); $$(`.panels[data-layout="${tab}"]`).forEach(cn => { apply(cn); emit(cn); }); }
   function resetAll() { store = {}; save(); $$(".panels[data-layout]").forEach(cn => { apply(cn); emit(cn); }); }
   // ---------------------------------------------------------------- whole state in / out (layout presets, sharing)
   /** Snapshot of everything the grid remembers: the per-tab geometry and the cards pinned to Operations. */
-  function exportState() { return { layout: JSON.parse(JSON.stringify(store)), pinned: [...pinned] }; }
+  function exportState() { return { layout: JSON.parse(JSON.stringify(store)), pinned: [...pinned], drawer: window.Drawer ? window.Drawer.exportState() : {} }; }
   /** Replace the whole state (a preset): unknown tabs / panels are pruned and missing ones appended by stateOf, so a
       snapshot from another version or another browser still lands on its feet. {} = the shipped layout. */
   function importState(s) {
@@ -397,6 +412,7 @@
     for (const [tab, st] of Object.entries(lay)) if (st && st.v === 2 && st.panels && typeof st.panels === "object") store[tab] = { v: 2, panels: Object.fromEntries(Object.entries(st.panels).filter(([, p]) => p && [p.x, p.y, p.w, p.h].every(Number.isFinite)).map(([id, p]) => [id, { x: +p.x, y: +p.y, w: +p.w, h: +p.h, hidden: !!p.hidden }])) };
     pinned = new Set(Array.isArray(s && s.pinned) ? s.pinned.filter(id => typeof id === "string") : []);
     save(); savePinned();
+    if (window.Drawer) window.Drawer.importState(s && s.drawer);
     $$(".panels[data-layout]").forEach(cn => cn.classList.remove("placed"));
     movePinned();
     $$(".panels[data-layout]").forEach(cn => { apply(cn); if (editing) decorate(cn); });
@@ -407,5 +423,7 @@
   if (document.readyState !== "loading") applyAll();
   // a tab becoming visible: place its cards if that was deferred
   new MutationObserver(() => $$(".panels[data-layout]").forEach(cn => { if (!cn.classList.contains("placed") && cn.offsetParent) apply(cn); })).observe(document.body, { attributes: true, subtree: true, attributeFilter: ["class"] });
-  window.Layout = { enterEdit, exitEdit, toggleEdit, isEditing: () => editing, reset, resetAll, apply, applyAll, onChange: (fn) => listeners.push(fn), titleOf, pin, pinnedHomes, isPinned: (id) => pinned.has(id), exportState, importState, builtinState };
+  /** The card list of a grid changed (drawer.js floats / docks a detail): place it again under its new key. */
+  function recards(container) { delete container._defaults; container.classList.remove("placed"); apply(container); if (editing) { undecorate(container); decorate(container); } }
+  window.Layout = { recards, changed: emit, enterEdit, exitEdit, toggleEdit, isEditing: () => editing, reset, resetAll, apply, applyAll, onChange: (fn) => listeners.push(fn), titleOf, pin, pinnedHomes, isPinned: (id) => pinned.has(id), exportState, importState, builtinState };
 })();

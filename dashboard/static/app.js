@@ -201,7 +201,7 @@
   }
   async function presetCopy() {
     const cur = BUILTIN.find(x => x.id === presets.current) ? Object.assign({}, Layout.exportState(), { sizes: sizesNow(), name: t("preset_" + presets.current) }) : presets.items.find(x => x.id === presets.current);
-    const text = JSON.stringify({ tag: PRESET_TAG, name: cur.name, layout: cur.layout, pinned: cur.pinned, sizes: cur.sizes });
+    const text = JSON.stringify({ tag: PRESET_TAG, name: cur.name, layout: cur.layout, pinned: cur.pinned, drawer: cur.drawer, sizes: cur.sizes });
     try { await navigator.clipboard.writeText(text); flashPresets(t("preset_copied")); }
     catch (e) { await modal.prompt(t("preset_copy_manual"), { title: t("preset_copy"), value: text, multiline: true, ok: "OK" }); }
   }
@@ -214,7 +214,7 @@
     // a pasted layout keeps its name unless one is already taken (two players' "Personal 1"): then it is numbered
     let name = String(s.name || t("preset_personal", { n: presets.items.length + 1 })).slice(0, 40);
     if (presets.items.some(x => x.name === name)) { let k = 2; while (presets.items.some(x => x.name === `${name} (${k})`)) k++; name = `${name} (${k})`; }
-    const p = { id: "p" + Date.now().toString(36), name, layout: s.layout, pinned: s.pinned || [], sizes: s.sizes };
+    const p = { id: "p" + Date.now().toString(36), name, layout: s.layout, pinned: s.pinned || [], drawer: s.drawer, sizes: s.sizes };
     presets.items.push(p); savePresets(); presetApply(p.id);
   }
   function flashPresets(msg) { $$(".presets .pmsg").forEach(el => { el.textContent = msg; el.classList.add("on"); setTimeout(() => el.classList.remove("on"), 1800); }); }

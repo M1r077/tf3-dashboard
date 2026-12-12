@@ -867,6 +867,13 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     const sync = (d.synced_dirs || []).length ? `<p class="setup-warn">${t("setup_sync_warning", { ...P, dir: mono(d.synced_dirs[0]) })}</p>` : "";
     $("#setup-body").innerHTML = sync + `<ol class="steps">${steps.join("")}</ol><p class="muted small">${t("setup_footer", { v: esc(d.version || "") })}</p>`;
   }
+  // vehicle age as the game's line window: years and months, tooltip "x % of lifetime (y remaining)" or "lifetime reached"
+  function vehAge(v) {
+    if (v.age == null) return "-";
+    const Y = 365 * 4 * 1000, ym = ms => { const m = Math.max(0, Math.floor(ms / (Y / 12))); return m >= 12 ? `${t("sim_years", { n: Math.floor(m / 12) })}${m % 12 ? " " + t("sim_months", { n: m % 12 }) : ""}` : t("sim_months", { n: m }); };
+    const tip = v.lifespan ? (v.age < v.lifespan ? t("age_tip", { p: Math.floor(100 * v.age / v.lifespan), r: ym(v.lifespan - v.age) }) : t("age_reached")) : "";
+    return `<span class="${v.lifespan && v.age >= v.lifespan ? "mneg" : ""}" title="${esc(tip)}">${ym(v.age)}</span>`;
+  }
   function fmtDur(s) { if (s == null) return "–"; if (s < 90) return t("dur_s", { n: Math.round(s) }); if (s < 5400) return t("dur_m", { n: Math.round(s / 60) }); return t("dur_h", { n: Math.round(s / 360) / 10 }); }
 
   // ------------------------------------------------------------ overview = operations
@@ -1003,6 +1010,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       { key: "maintenance", label: t("th_cond_short"), gauge: true, num: true, render: v => v.maintenance == null ? "–" : condIcon(v.maintenance) + bar(v.maintenance, 1, maintCls(v.maintenance)) },
       // days standing: in the depot (red after 3: a vehicle forgotten there) or loading at a stop (normal, waiting for a full load)
       { key: "idle", label: t("th_idle_short"), title: t("th_idle_tip"), num: true, render: v => [v.days_in_depot ? `<span class="${v.days_in_depot > 3 ? "neg" : ""}" title="${esc(t("det_days_depot"))}">${icoState("IN_DEPOT", "sm inline")}${t("days_short", { n: v.days_in_depot })}</span>` : "", v.days_at_terminal ? `<span class="muted" title="${esc(t("det_days_terminal"))}">${icoState("AT_TERMINAL", "sm inline")}${t("days_short", { n: v.days_at_terminal })}</span>` : ""].filter(Boolean).join(" ") || "–", sortValue: v => (v.days_in_depot || 0) * 1000 + (v.days_at_terminal || 0) },
+      { key: "age", label: t("th_age"), num: true, render: vehAge },
       { key: "running_cost", label: t("th_cost_year"), num: true, render: v => money(v.running_cost) },
       { key: "value", label: t("th_value"), num: true, render: v => money(v.value) },
       { key: "town_name", label: t("th_near"), render: v => esc(v.town_name || "–") },
@@ -1188,6 +1196,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
         { key: "speed_ms", label: t("th_speed"), num: true, render: v => kmh(v.speed_ms) },
         { key: "carries", label: t("th_carries"), gauge: true, noicon: true, render: v => onBoard(v, "sm"), sortValue: v => Array.isArray(v.cargo) && v.cargo.length ? cargoName(v.cargo[0].cargo) : null },
         { key: "load", label: t("th_load"), gauge: true, num: true, render: v => v.capacity ? bar(v.load || 0, v.capacity, fillCls(pct(v.load || 0, v.capacity)), `${v.load ?? 0}/${v.capacity}`) : int(v.load), sortValue: v => v.capacity ? (v.load || 0) / v.capacity : null },
+        { key: "age", label: t("th_age"), num: true, render: vehAge },
         { key: "maintenance", label: t("th_cond_short"), gauge: true, num: true, render: v => v.maintenance == null ? "–" : condIcon(v.maintenance) + bar(v.maintenance, 1, maintCls(v.maintenance)) },
         { key: "act", label: "", render: v => entBtns(v.vehicle_id, { follow: true }) },
       ];

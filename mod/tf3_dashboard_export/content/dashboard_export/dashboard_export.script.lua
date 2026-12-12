@@ -621,7 +621,9 @@ function CACHE.modelInfo(modelId)
 		local md = api.res.modelRep.get(id); md = md and md.metadata
 		if not md then return end
 		local d, lv = md.description, (md.landVehicle or md.waterVehicle or md.airVehicle)
-		m = { name = d and d.name ~= "" and d.name or nil, ts = lv and num(lv.topSpeed) or nil }
+		-- ls = lifespan as gui/line_vehicle_mgmt/vehicle_util.tl getLifespan: metadata.maintenance.lifespan * 1000
+		m = { name = d and d.name ~= "" and d.name or nil, ts = lv and num(lv.topSpeed) or nil,
+			ls = md.maintenance and num(md.maintenance.lifespan) and num(md.maintenance.lifespan) * 1000 or nil }
 	end)
 	CACHE.model[id] = m
 	return m or nil
@@ -937,13 +939,18 @@ local function vehicleStaticItem(v)
 	end)
 	pcall(function()
 		-- top speed of the consist in km/h = the slowest part (metadata.landVehicle / waterVehicle / airVehicle.topSpeed, m/s)
-		local top
+		-- age: the earliest bought part, on a tie the shortest lifespan (vehicle_util.getMinPurchaseTimeAndLifespan,
+		-- the Age column of the game's line window)
+		local top, pt, ls
 		for _, p in ipairs(arr(tv.transportVehicleConfig.vehicles)) do
 			local m = CACHE.modelInfo(p.part.modelId)
 			local ts = m and m.ts
 			if ts and ts > 0 and (not top or ts < top) then top = ts end
+			local t, l = num(p.purchaseTime), m and m.ls
+			if t and (not pt or t < pt or (t == pt and l and (not ls or l < ls))) then pt, ls = t, l end
 		end
 		if top then rec.top_speed = math.floor(top * 3.6 + 0.5) end
+		rec.purchase_time, rec.lifespan = pt, ls
 	end)
 	pcall(function() rec.running_cost = num(api.engine.util.vehicle.getRunningCost(v)) end)
 	pcall(function() rec.value = num(api.engine.util.vehicle.getDepreciatedValue(v)) end)

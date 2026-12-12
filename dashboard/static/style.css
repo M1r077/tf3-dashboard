@@ -834,3 +834,14 @@ table.kv.boosters .bar.ok > i { background: var(--ok, #3fb950); }
 #cost .cmdhint { margin-top: 6px; }
 #cost .btns { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 #cost .pmsg { opacity: 0; transition: opacity .3s; color: var(--muted); font-size: 11px; } #cost .pmsg.on { opacity: 1; }
+
+/* detail drawer (drawer.js): the detail floats over the table from the right; the table takes the full width.
+   Not in layout edit mode: there the detail is a grid card as before. */
+body:not(.layout-edit) .panels.drawer-mode > .card.tablecard { grid-column: 1 / -1 !important; }
+body:not(.layout-edit) .panels.drawer-mode > .card.sticky { position: fixed !important; top: var(--drawer-top, 0); right: 0; bottom: 0; left: auto; width: var(--drawer-w, 42vw); height: auto !important; max-height: none !important; margin: 0; z-index: 30; border-radius: var(--radius) 0 0 var(--radius); box-shadow: -8px 0 24px rgba(0,0,0,.35); overflow: auto; transform: translateX(105%); visibility: hidden; transition: transform .2s ease, visibility 0s .2s; }
+body:not(.layout-edit) .panels.drawer-mode > .card.sticky.drawer-open { transform: none; visibility: visible; transition: transform .2s ease; }
+.drawer-tools { position: sticky; top: 0; float: right; display: flex; gap: 2px; z-index: 5; margin: -4px -6px 0 8px; }
+.drawer-edge { display: none; }
+body:not(.layout-edit) .panels.drawer-mode > .card.sticky > .drawer-edge { display: block; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+body:not(.layout-edit) .panels.drawer-mode > .card.sticky > .drawer-edge:hover { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+body.layout-edit .drawer-tools { display: none; }

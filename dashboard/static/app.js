@@ -42,7 +42,7 @@
   // sizes (px): icons, text, table row padding, gap between cards, card corner radius, default chart height, gauge bar
   // height, map marker base size (marker was tied to the icon size before 0.7.2: a missing value falls back to it)
   // smooth: vehicles glide along their line between two samples (costs a few ms per frame in the browser; off by default)
-  const DEFAULTS = { ico: 28, fs: 14, rowpad: 6, gap: 14, radius: 10, charth: 200, barh: 10, marker: null, refresh: 3, history: 400, balYears: 5, finance: true, keys: true, clock: false, smooth: false, updateCheck: true, defaultTab: "overview", range: "1gy", theme: "dark" };
+  const DEFAULTS = { ico: 28, fs: 14, rowpad: 6, gap: 14, radius: 10, charth: 200, barh: 10, marker: null, refresh: 3, history: 400, balYears: 5, finance: true, keys: true, clock: false, smooth: false, updateCheck: true, rowActs: "under", defaultTab: "overview", range: "1gy", theme: "dark" };
   const SIZE_KEYS = ["ico", "fs", "rowpad", "gap", "radius", "charth", "barh", "marker"];
   // one range per question: since the game was set running, the last month played, this year, the trend, everything
   const RANGES = ["run", "1gm", "1gy", "5gy", "all"];
@@ -70,13 +70,14 @@
     root.setProperty("--isz", settings.ico + "px"); root.setProperty("--fs", settings.fs + "px"); root.setProperty("--rowpad", settings.rowpad + "px");
     root.setProperty("--gap", settings.gap + "px"); root.setProperty("--radius", settings.radius + "px"); root.setProperty("--charth", settings.charth + "px"); root.setProperty("--barh", settings.barh + "px");
     document.body.classList.toggle("hide-finance", !settings.finance);
+    document.body.classList.toggle("rowacts-beside", settings.rowActs === "beside");
     if (typeof drawMap === "function" && $("#map") && state.tab === "map") drawMap($("#map"));  // canvas markers follow the marker size
     $$("#settings input[data-range]").forEach(r => { r.value = settings[r.dataset.range]; const v = r.nextElementSibling; if (v) v.textContent = settings[r.dataset.range] + " px"; });
     $("#set-refresh").value = settings.refresh; $("#set-refresh-val").textContent = t("seconds_unit", { n: settings.refresh });
     $("#set-history").value = settings.history; $("#set-history-val").textContent = t("samples_unit", { n: settings.history });
     $("#set-bal-years").value = settings.balYears; $("#set-bal-years-val").textContent = t("years_unit", { n: settings.balYears });
     if (new URLSearchParams(location.search).get("smooth")) settings.smooth = true;  // ?smooth=1: shortcut for tests and links
-    $("#set-finance").checked = settings.finance; $("#set-keys").checked = settings.keys; $("#set-clock").checked = settings.clock; $("#set-smooth").checked = !!settings.smooth; $("#set-update").checked = settings.updateCheck !== false; $("#set-default-tab").value = settings.defaultTab;
+    $("#set-finance").checked = settings.finance; $("#set-keys").checked = settings.keys; $("#set-clock").checked = settings.clock; $("#set-smooth").checked = !!settings.smooth; $("#set-rowacts").value = settings.rowActs || "under"; $("#set-update").checked = settings.updateCheck !== false; $("#set-default-tab").value = settings.defaultTab;
     if (typeof motionKick === "function") motionKick();
     const urlRange = new URLSearchParams(location.search).get("range"); if (urlRange) settings.range = RANGE_ALIASES[urlRange] || urlRange;  // ?range= for screenshots / links
     settings.range = RANGE_ALIASES[settings.range] || settings.range;
@@ -105,6 +106,7 @@
   $("#set-clock").addEventListener("change", e => { settings.clock = e.target.checked; applySettings(); refresh(true); });
   $("#set-smooth").addEventListener("change", e => { settings.smooth = e.target.checked; applySettings(); });
   $("#set-update").addEventListener("change", e => { settings.updateCheck = e.target.checked; applySettings(); checkUpdate(); });
+  $("#set-rowacts").addEventListener("change", e => { settings.rowActs = e.target.value; applySettings(); });
   // New companion release on GitHub: a bar with a link, nothing is downloaded. "Hide" skips that version only.
   async function checkUpdate() {
     const bar = $("#update-bar");
@@ -665,6 +667,13 @@ const rgbLit = (r, g, b, minY = 0.42) => {
   }
   function renderTable(table, cols, rows, opts = {}) {
     const key = table.id;
+    // the row buttons (camera, select, follow, manage: the "act" column) sit in the first column, under the name (or
+    // beside it, setting rowActs): always in view, the table scrolls or a drawer covers its right side
+    const actCol = cols.find(c => c.key === "act");
+    if (actCol && cols[0] !== actCol) {
+      const first = cols[0], inner = first.render;
+      cols = [Object.assign({}, first, { render: (r) => `<div class="namecell">${inner ? inner(r) : esc(r[first.key] ?? "")}<div class="rowacts">${actCol.render(r)}</div></div>` }), ...cols.slice(1).filter(c => c !== actCol)];
+    }
     const baseCols = cols;
     cols = orderCols(key, cols);
     const sort = state.sort[key] || { col: opts.defaultSort || cols[0].key, asc: opts.defaultAsc ?? true };

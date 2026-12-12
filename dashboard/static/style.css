@@ -849,3 +849,11 @@ body.layout-edit .panels.drawer-mode > .card.sticky { outline: 2px dashed var(--
 body.layout-edit .panels.drawer-sel > .card:not(.sticky) { opacity: .45; pointer-events: none; }
 #drawer-edit { display: inline-flex; gap: 10px; align-items: center; }
 #drawer-edit label { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; color: var(--muted); }
+
+/* row buttons in the first cell (renderTable): under the name, or beside it (setting "Row buttons") */
+table.data td .namecell { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+table.data td .rowacts { line-height: 1; }
+table.data td .rowacts .btn.iconbtn { padding: 1px 3px; opacity: .7; }
+table.data td .rowacts .btn.iconbtn:hover:not(:disabled) { opacity: 1; }
+body.rowacts-beside table.data td .namecell { flex-direction: row; align-items: center; gap: 8px; }
+body.rowacts-beside table.data td .rowacts { margin-left: auto; }

@@ -53,8 +53,9 @@
       });
     }
     const fl = floating(tab);
-    const html = `<button class="sbtn" data-act="dock" title="${tr(fl ? "drawer_dock" : "drawer_float")}">${ICON(fl ? "lock" : "select")}</button>`
-      + (fl && !editing() ? `<button class="sbtn" data-act="close" title="${tr("drawer_close")}">${ICON("close")}</button>` : "");
+    // close, then the lock: open = floating over the table, closed = docked beside it (a click toggles)
+    const html = (fl && !editing() ? `<button class="sbtn" data-act="close" title="${tr("drawer_close")}">${ICON("close")}</button>` : "")
+      + `<button class="sbtn" data-act="dock" title="${tr(fl ? "drawer_dock" : "drawer_float")}">${ICON(fl ? "unlock" : "lock")}</button>`;
     if (bar.innerHTML !== html) bar.innerHTML = html;
     if (!$(":scope > .drawer-edge", c)) {
       const edge = document.createElement("div"); edge.className = "drawer-edge"; edge.title = tr("drawer_resize");

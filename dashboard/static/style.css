@@ -335,7 +335,7 @@ body.layout-edit .panels > .card.hidden-panel { display: none; }
 body.layout-edit .panels > .card.dragging { opacity: .4; }
 body.layout-edit .panels > .card.drag-over { outline: 2px solid var(--accent2); background: var(--hover2); }
 body.layout-edit .panels > .card.resizing { outline: 2px solid var(--accent); user-select: none; }
-body.layout-edit .panels > .card > *:not(.panel-tools):not(.rz):not(.rz-ghost) { pointer-events: none; }
+body.layout-edit .panels > .card > *:not(.panel-tools):not(.rz):not(.rz-ghost):not(.drawer-edge) { pointer-events: none; }
 body.layout-edit .panels > .card > h2 { display: none; }
 body.layout-edit .panels > .card > .panel-tools + .toolbar { pointer-events: none; }
 /* edit mode: the card must not scroll, or the tools bar and resize handles (absolute, inside the card) scroll away with the table */
@@ -861,3 +861,4 @@ body.rowacts-beside .alert .rowacts { display: inline-block; margin-left: 8px; }
 .alert .rowacts { margin-top: 3px; line-height: 1; }
 .alert .rowacts .btn.iconbtn { padding: 1px 3px; opacity: .7; }
 .alert .rowacts .btn.iconbtn:hover:not(:disabled) { opacity: 1; }
+body.layout-edit .panels.drawer-mode > .card.sticky > .drawer-edge { width: 10px; z-index: 6; pointer-events: auto; }

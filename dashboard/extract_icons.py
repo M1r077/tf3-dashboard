@@ -330,6 +330,7 @@ ICONS: dict[str, tuple[str, str]] = {
     "hidden": (GUI, "gui/menu/icons/mod_management/mod-invisible@2x.tga"),
     "reset": (GUI, "gui/menu/icons/reset@2x.tga"),
     "lock": (GUI, "gui/builtin/window/icons/lock@2x.tga"),
+    "unlock": (GUI, "gui/menu/icons/symbol_lock_unlocked@2x.tga"),  # detail drawer: floating (lock = docked)
     # terminals (platform selection per stop)
     "star": (GUI, "gui/menu/icons/symbol_star@2x.tga"),
     "star_outline": (GUI, "gui/menu/icons/symbol_star_outline@2x.tga"),

@@ -840,12 +840,13 @@ def api_line_history(q: dict) -> dict:
     hist.reverse()
     _stamp(hist)
     # vehicles currently assigned to this line (latest snapshot) with the name of their next stop
-    veh = rows(f"""SELECT v.vehicle_id, v.name, v.carrier, v.icon_type, v.model, v.model_key, v.parts, v.capacity, vs.state, vs.speed_ms, vs.load, vs.maintenance,
+    veh = rows(f"""SELECT v.vehicle_id, v.name, v.carrier, v.icon_type, v.model, v.model_key, v.parts, v.capacity, v.purchase_time, v.lifespan, vs.state, vs.speed_ms, vs.load, vs.maintenance,
                   vs.stop_index, vs.no_path, vs.user_stopped, vs.days_in_depot, vs.days_at_terminal, st.name AS stop_name
                   FROM vehicle v JOIN vehicle_state vs ON vs.vehicle_id=v.vehicle_id
                   LEFT JOIN line_stop st ON st.game_id=v.game_id AND st.line_id=vs.line_id AND st.stop_index=vs.stop_index+1  -- game stopIndex is 0-based, line_stop is 1-based
                   WHERE v.game_id=? AND vs.line_id=? AND vs.snapshot_id=(SELECT MAX(x.snapshot_id) FROM vehicle_state x JOIN snapshot sx ON sx.snapshot_id=x.snapshot_id WHERE sx.game_id={int(gid)})
                   ORDER BY vs.stop_index, v.name""", (gid, lid))
+    _ages(gid, veh)
     return {"history": hist, "vehicles": veh, "finance": _line_finance(gid, lid)}
 
 
@@ -1039,14 +1040,24 @@ def _cargo_on_board(gid: int, rows_: list[dict]) -> None:
 
 def api_vehicles(q: dict) -> dict:
     gid = _gid()
-    veh = rows(f"""SELECT v.vehicle_id, v.name, v.carrier, v.capacity, v.capacities, v.icon_type, v.model, v.model_key, v.parts, vs.*, l.name AS line_name, t.name AS town_name
+    veh = rows(f"""SELECT v.vehicle_id, v.name, v.carrier, v.capacity, v.capacities, v.icon_type, v.model, v.model_key, v.parts, v.purchase_time, v.lifespan, vs.*, l.name AS line_name, t.name AS town_name
                   FROM vehicle v JOIN vehicle_state vs ON vs.vehicle_id=v.vehicle_id
                   LEFT JOIN line l ON l.game_id=v.game_id AND l.line_id=vs.line_id
                   LEFT JOIN town t ON t.game_id=v.game_id AND t.town_id=vs.closest_town
                   WHERE v.game_id=? AND vs.snapshot_id=(SELECT MAX(x.snapshot_id) FROM vehicle_state x JOIN snapshot sx ON sx.snapshot_id=x.snapshot_id WHERE sx.game_id={int(gid)})
                   ORDER BY v.carrier, l.name, v.name""", (gid,))
     _cargo_on_board(gid, veh)
+    _ages(gid, veh)
     return {"vehicles": veh}
+
+
+def _ages(gid: int, veh: list) -> None:
+    """age = game time now - purchase time, as the Age column of the game's line window (mod rev 34+, else None)."""
+    last = one("SELECT MAX(game_time_ms) AS t FROM snapshot WHERE game_id=?", (gid,))
+    now = last["t"] if last else None
+    for v in veh:
+        pt = v.get("purchase_time")
+        v["age"] = now - pt if now is not None and pt is not None else None
 
 
 def api_towns(q: dict) -> dict:

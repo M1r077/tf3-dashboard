@@ -2506,6 +2506,35 @@ def game_music_tracks() -> list[str]:
     return out
 
 
+_update = {"at": 0.0, "latest": None}
+_update_lock = threading.Lock()
+UPDATE_URL = "https://api.github.com/repos/M1r077/tf3-dashboard/releases/latest"
+
+
+def _ver(s: str) -> tuple:
+    return tuple(int(x) for x in re.findall(r"\d+", s or "")[:3])
+
+
+def api_update(q: dict) -> dict:
+    """Newest companion release on GitHub (asked by the page only when the update check is on). One request at most
+    every 6 hours; any failure (offline, rate limit) simply reports nothing new."""
+    import urllib.request
+    with _update_lock:
+        if time.time() - _update["at"] > 6 * 3600:
+            _update["at"] = time.time()
+            try:
+                req = urllib.request.Request(UPDATE_URL, headers={"User-Agent": "tf3-dashboard/" + VERSION, "Accept": "application/vnd.github+json"})
+                with urllib.request.urlopen(req, timeout=5) as r:
+                    rel = json.loads(r.read().decode("utf-8"))
+                if not rel.get("draft") and not rel.get("prerelease"):
+                    _update["latest"] = {"version": (rel.get("tag_name") or "").lstrip("v"), "url": rel.get("html_url")}
+            except Exception:
+                pass
+        latest = _update["latest"]
+    newer = bool(latest and _ver(latest["version"]) > _ver(VERSION))
+    return {"version": VERSION, "latest": latest["version"] if latest else None, "url": latest["url"] if newer else None, "newer": newer}
+
+
 def api_music(q: dict) -> dict:
     """Audio for the camera travelling: the player's files in <companion>/music/ (not recursive) and the game's own
     soundtrack ("game:<entry>" names, read from the game's music.zip on demand)."""
@@ -2543,7 +2572,7 @@ ROUTES = {
     "/api/line_history": api_line_history, "/api/vehicles": api_vehicles, "/api/fleet": api_fleet, "/api/vehicle_history": api_vehicle_history, "/api/towns": api_towns,
     "/api/town_history": api_town_history, "/api/industries": api_industries, "/api/industry_history": api_industry_history, "/api/stations": api_stations,
     "/api/station_history": api_station_history, "/api/depots": api_depots, "/api/map": api_map, "/api/map_cargo": api_map_cargo, "/api/geo": api_geo, "/api/heightmap": api_heightmap, "/api/line_paths": api_line_paths, "/api/distance": api_distance, "/api/travellings": api_travellings, "/api/diag": api_diag, "/api/views": api_views,
-    "/api/games": api_games, "/api/music": api_music, "/api/models": api_models, "/api/line_finance": api_line_finance,
+    "/api/games": api_games, "/api/music": api_music, "/api/update": api_update, "/api/models": api_models, "/api/line_finance": api_line_finance,
 }
 
 POST_MAX_BYTES = 2 * 1024 * 1024  # request body limit; a line tour with its whole ground track stays well below

@@ -43,6 +43,7 @@
     <!-- a new savegame started writing: the map is being built (geography, then the terrain band by band) -->
     <div id="newmap-bar" class="offlinebar newmapbar" style="display:none"><i class="ico sm" data-ico="locate"></i><span id="newmap-text"></span></div>
     <div id="paused-bar" class="offlinebar newmapbar" style="display:none"><i class="ico sm" data-ico="ct_pause"></i><span id="paused-text"></span><button class="btn sm" id="paused-refresh"></button></div>
+    <div id="update-bar" class="offlinebar" style="display:none"><i class="ico sm" data-ico="info"></i><span id="update-text"></span><a class="btn sm" id="update-link" target="_blank" rel="noopener" data-i18n="update_open"></a><button class="btn sm" id="update-hide" data-i18n="update_hide"></button></div>
     <div id="offline-bar" class="offlinebar" style="display:none"><i class="ico sm" data-ico="save"></i><span id="offline-text"></span><button class="btn sm" id="offline-pick" data-i18n="offline_pick"></button></div>
 
 <div id="settings">
@@ -87,6 +88,8 @@
         <label><input type="checkbox" id="set-keys"> <span data-i18n="set_keys_hint"></span></label></div>
       <div class="setrow"><span class="lbl" data-i18n="set_clock"></span>
         <label><input type="checkbox" id="set-clock"> <span data-i18n="set_clock_hint"></span></label></div>
+      <div class="setrow"><span class="lbl" data-i18n="set_update"></span>
+        <label><input type="checkbox" id="set-update"> <span data-i18n="set_update_hint"></span></label></div>
       <div class="setrow"><span class="lbl" data-i18n="set_smooth"></span>
         <label><input type="checkbox" id="set-smooth"> <span data-i18n="set_smooth_hint"></span></label></div>
       <div class="setrow"><span class="lbl"></span><button class="btn" id="set-reset" data-i18n="set_reset"></button></div>

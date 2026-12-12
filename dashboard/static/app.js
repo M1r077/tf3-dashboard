@@ -42,7 +42,7 @@
   // sizes (px): icons, text, table row padding, gap between cards, card corner radius, default chart height, gauge bar
   // height, map marker base size (marker was tied to the icon size before 0.7.2: a missing value falls back to it)
   // smooth: vehicles glide along their line between two samples (costs a few ms per frame in the browser; off by default)
-  const DEFAULTS = { ico: 28, fs: 14, rowpad: 6, gap: 14, radius: 10, charth: 200, barh: 10, marker: null, refresh: 3, history: 400, balYears: 5, finance: true, keys: true, clock: false, smooth: false, defaultTab: "overview", range: "1gy", theme: "dark" };
+  const DEFAULTS = { ico: 28, fs: 14, rowpad: 6, gap: 14, radius: 10, charth: 200, barh: 10, marker: null, refresh: 3, history: 400, balYears: 5, finance: true, keys: true, clock: false, smooth: false, updateCheck: true, defaultTab: "overview", range: "1gy", theme: "dark" };
   const SIZE_KEYS = ["ico", "fs", "rowpad", "gap", "radius", "charth", "barh", "marker"];
   // one range per question: since the game was set running, the last month played, this year, the trend, everything
   const RANGES = ["run", "1gm", "1gy", "5gy", "all"];
@@ -76,7 +76,7 @@
     $("#set-history").value = settings.history; $("#set-history-val").textContent = t("samples_unit", { n: settings.history });
     $("#set-bal-years").value = settings.balYears; $("#set-bal-years-val").textContent = t("years_unit", { n: settings.balYears });
     if (new URLSearchParams(location.search).get("smooth")) settings.smooth = true;  // ?smooth=1: shortcut for tests and links
-    $("#set-finance").checked = settings.finance; $("#set-keys").checked = settings.keys; $("#set-clock").checked = settings.clock; $("#set-smooth").checked = !!settings.smooth; $("#set-default-tab").value = settings.defaultTab;
+    $("#set-finance").checked = settings.finance; $("#set-keys").checked = settings.keys; $("#set-clock").checked = settings.clock; $("#set-smooth").checked = !!settings.smooth; $("#set-update").checked = settings.updateCheck !== false; $("#set-default-tab").value = settings.defaultTab;
     if (typeof motionKick === "function") motionKick();
     const urlRange = new URLSearchParams(location.search).get("range"); if (urlRange) settings.range = RANGE_ALIASES[urlRange] || urlRange;  // ?range= for screenshots / links
     settings.range = RANGE_ALIASES[settings.range] || settings.range;
@@ -104,6 +104,19 @@
   $("#set-keys").addEventListener("change", e => { settings.keys = e.target.checked; applySettings(); });
   $("#set-clock").addEventListener("change", e => { settings.clock = e.target.checked; applySettings(); refresh(true); });
   $("#set-smooth").addEventListener("change", e => { settings.smooth = e.target.checked; applySettings(); });
+  $("#set-update").addEventListener("change", e => { settings.updateCheck = e.target.checked; applySettings(); checkUpdate(); });
+  // New companion release on GitHub: a bar with a link, nothing is downloaded. "Hide" skips that version only.
+  async function checkUpdate() {
+    const bar = $("#update-bar");
+    if (settings.updateCheck === false) { bar.style.display = "none"; return; }
+    let d; try { d = await api("/api/update"); } catch (e) { return; }
+    if (!d || !d.newer || localStorage.getItem("tf3.updateHidden") === d.latest) { bar.style.display = "none"; return; }
+    $("#update-text").textContent = t("update_text", { v: d.latest, cur: d.version });
+    $("#update-link").href = d.url;
+    $("#update-hide").onclick = () => { localStorage.setItem("tf3.updateHidden", d.latest); bar.style.display = "none"; };
+    bar.style.display = "";
+  }
+  checkUpdate();
   $$("#set-theme button").forEach(b => b.addEventListener("click", () => { settings.theme = b.dataset.theme; applySettings(); }));
   $("#set-default-tab").addEventListener("change", e => { settings.defaultTab = e.target.value; applySettings(); });
   $("#set-reset").addEventListener("click", () => { Object.assign(settings, DEFAULTS); localStorage.removeItem("tf3.lang"); setLang(pickLang(), false); applySettings(); refresh(true); });

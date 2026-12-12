@@ -290,6 +290,7 @@ CREATE TABLE IF NOT EXISTS line_stop (
     alternatives  TEXT,                           -- JSON list of {station, terminal} the stop may use besides the main one (station/terminal above)
     waiting       TEXT,                           -- JSON list of {cargo_type, total, bad}: items waiting at this stop for this line (NULL = nothing waiting)
     gone          INTEGER,                        -- 1 = the station of this stop was bulldozed, the line still lists it (mod rev 17+)
+    loadable      TEXT,                           -- JSON list of cargo ids the stop can load, as the game's cargo filter window (mod rev 34+; NULL = unknown)
     PRIMARY KEY (game_id, line_id, stop_index)
 );
 

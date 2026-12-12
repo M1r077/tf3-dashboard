@@ -1491,14 +1491,20 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     if (!cts.length) return;
     const before = new Set(st.no_load || []);
     const sel = new Set(cts.filter(c => !before.has(c.cargo_id)).map(c => c.cargo_id));
+    // like the game's window (build 40459): passengers and the cargo this stop can load; "Show all cargo types" adds
+    // the others, marked "not available at this stop". Unknown (older mod, detail not read yet) = every cargo type.
+    const ld = Array.isArray(st.loadable) ? new Set(st.loadable) : null;
+    const loadable = c => !ld || c.cargo_id === 0 || ld.has(c.cargo_id);
+    let showAll = false;
     let dlg = $("#cargo-picker");
     if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "cargo-picker"; document.body.appendChild(dlg); }
     const render = () => {
       dlg.innerHTML = `<div class="cp-head"><b>${t("pick_cargo")}</b> <span class="muted">${st.stop_index}. ${esc(st.name || "?")}</span><button class="btn iconbtn cp-x" title="${esc(t("cancel"))}">${ico("close", "sm")}</button></div>
-        <div class="cp-grid">${cts.map(c => `<button class="cp-tile ${sel.has(c.cargo_id) ? "on" : ""}" data-ct="${c.cargo_id}" title="${esc(cargoName(c.name))}">${cargoIcon({ cargo: c.name, cargo_key: c.key }, "lg")}<span>${esc(cargoName(c.name))}</span></button>`).join("")}</div>
-        <div class="cp-foot"><button class="btn cp-all">${t("all")}</button><button class="btn cp-none">${t("none")}</button><span class="muted cp-count">${t("n_selected", { n: sel.size })}</span><button class="btn cp-cancel">${t("cancel")}</button><button class="btn primary cp-ok">${ico("check", "sm")}OK</button></div>`;
+        <div class="cp-grid">${cts.filter(c => showAll || loadable(c) || (before.size && sel.has(c.cargo_id))).map(c => `<button class="cp-tile ${sel.has(c.cargo_id) ? "on" : ""} ${loadable(c) ? "" : "na"}" data-ct="${c.cargo_id}" title="${esc(loadable(c) ? cargoName(c.name) : t("cp_not_available", { name: cargoName(c.name) }))}">${cargoIcon({ cargo: c.name, cargo_key: c.key }, "lg")}<span>${esc(cargoName(c.name))}</span></button>`).join("")}</div>
+        <div class="cp-foot">${ld && cts.some(c => !loadable(c)) ? `<button class="btn cp-more">${t(showAll ? "cp_show_loadable" : "cp_show_all")}</button>` : ""}<button class="btn cp-all">${t("all")}</button><button class="btn cp-none">${t("none")}</button><span class="muted cp-count">${t("n_selected", { n: sel.size })}</span><button class="btn cp-cancel">${t("cancel")}</button><button class="btn primary cp-ok">${ico("check", "sm")}OK</button></div>`;
       $$(".cp-tile", dlg).forEach(b => b.addEventListener("click", () => { const id = +b.dataset.ct; if (sel.has(id)) sel.delete(id); else sel.add(id); b.classList.toggle("on", sel.has(id)); $(".cp-count", dlg).textContent = t("n_selected", { n: sel.size }); }));
       $(".cp-all", dlg).addEventListener("click", () => { cts.forEach(c => sel.add(c.cargo_id)); render(); });
+      const more = $(".cp-more", dlg); if (more) more.addEventListener("click", () => { showAll = !showAll; render(); });
       $(".cp-none", dlg).addEventListener("click", () => { sel.clear(); render(); });
       $(".cp-cancel", dlg).addEventListener("click", () => dlg.close("cancel"));
       $(".cp-x", dlg).addEventListener("click", () => dlg.close("cancel"));

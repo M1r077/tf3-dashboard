@@ -587,12 +587,27 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     tabIntoView();
     $$(".tab").forEach(tb => tb.classList.toggle("active", tb.id === "tab-" + name));
     state.tab = name;
-    if (push) { const u = new URL(location.href); u.searchParams.set("tab", name); history.replaceState(null, "", u); }
+    if (push) pushNav();
     if (name === "mechanics") renderWiki();  // at once, not after the refresh: the wiki does not need the companion server up
     refresh(true);
   }
   $$("#tabs button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
   const tabFromUrl = () => new URLSearchParams(location.search).get("tab") || location.hash.slice(1);
+  // Browser history: each tab change or row selection adds a step (?tab=lines&line=<id>), so Back/Forward return to it
+  const NAV_SEL = { lines: ["line", "selLine"], vehicles: ["veh", "selVeh"], towns: ["town", "selTown"], industries: ["ind", "selInd"], stations: ["st", "selSt"] };
+  function pushNav() {
+    const u = new URL(location.href); u.hash = "";
+    u.searchParams.set("tab", state.tab);
+    Object.values(NAV_SEL).forEach(([k]) => u.searchParams.delete(k));
+    const s = NAV_SEL[state.tab]; if (s && state[s[1]]) u.searchParams.set(s[0], state[s[1]]);
+    if (u.href !== location.href) history.pushState(null, "", u);
+  }
+  window.addEventListener("popstate", () => {
+    const q = new URLSearchParams(location.search);
+    Object.values(NAV_SEL).forEach(([k, f]) => { const v = +q.get(k); if (v) state[f] = v; });
+    const name = tabFromUrl() || settings.defaultTab;
+    if (name && RENDER[name]) showTab(name, false);
+  });
 
   // ------------------------------------------------------------ Mechanics tab (TF3 Mechanics, public fan wiki on GitHub Pages)
   // The site sends no X-Frame-Options / frame-ancestors, so it can be framed. The iframe is created on the first visit
@@ -1021,7 +1036,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       { key: "town_name", label: t("th_near"), render: v => esc(v.town_name || "–") },
       { key: "act", label: "", render: v => entBtns(v.vehicle_id, { follow: true }) },
     ];
-    renderTable($("#veh-table"), cols, rows, { total: veh.length, empty: { icon: "vehicles", text: t("empty_vehicles"), hint: t("empty_vehicles_hint") }, id: "vehicle_id", defaultSort: "name", onRow: (id, tr) => { state.selVeh = +id; $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderVehicleDetail(+id); }, rowClass: v => (v.vehicle_id === state.selVeh ? "sel" : "") });
+    renderTable($("#veh-table"), cols, rows, { total: veh.length, empty: { icon: "vehicles", text: t("empty_vehicles"), hint: t("empty_vehicles_hint") }, id: "vehicle_id", defaultSort: "name", onRow: (id, tr) => { state.selVeh = +id; pushNav(); $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderVehicleDetail(+id); }, rowClass: v => (v.vehicle_id === state.selVeh ? "sel" : "") });
     if (state.selVeh) renderVehicleDetail(state.selVeh);
   }
 
@@ -1153,7 +1168,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       { key: "quality", label: t("th_unhappy"), render: l => { const q = []; if (carriesPax(l) && l.pax_total) q.push(ico("passengers", "sm") + barQuality(l.pax_bad, l.pax_total)); if (carriesCargo(l) && l.cargo_total) q.push(ico("cargo", "sm") + barQuality(l.cargo_bad, l.cargo_total)); return q.length ? `<span class="qstack">${q.map(r => `<span>${r}</span>`).join("")}</span>` : NA; }, sortValue: l => Math.max(l.pax_total ? l.pax_bad / l.pax_total : -1, l.cargo_total ? l.cargo_bad / l.cargo_total : -1) },
       { key: "act", label: "", render: l => entBtns(l.line_id, { line: true }) },
     ];
-    renderTable($("#lines-table"), cols, rows, { total: lines.length, empty: { icon: "line", text: t("empty_lines"), hint: t("empty_lines_hint") }, id: "line_id", defaultSort: "name", onRow: (id, tr) => { state.selLine = +id; $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderLineDetail(+id); }, rowClass: l => (l.line_id === state.selLine ? "sel" : "") });
+    renderTable($("#lines-table"), cols, rows, { total: lines.length, empty: { icon: "line", text: t("empty_lines"), hint: t("empty_lines_hint") }, id: "line_id", defaultSort: "name", onRow: (id, tr) => { state.selLine = +id; pushNav(); $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderLineDetail(+id); }, rowClass: l => (l.line_id === state.selLine ? "sel" : "") });
     if (state.selLine) renderLineDetail(state.selLine);
   }
 
@@ -1527,7 +1542,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     // served = a station in the town where a line calls (the game's "stations" count includes unused ones)
     const q = $("#towns-filter").value.toLowerCase();
     const rows = towns.filter(x => (!q || (x.name || "").toLowerCase().includes(q)) && servedPass("towns", (x.stations_served || 0) > 0));
-    renderTable($("#towns-table"), cols, rows, { total: towns.length, empty: { icon: "town", text: t("empty_towns") }, id: "town_id", defaultSort: "size", defaultAsc: false, onRow: (id, tr) => { state.selTown = +id; $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderTownDetail(+id); }, rowClass: x => (x.town_id === state.selTown ? "sel" : "") });
+    renderTable($("#towns-table"), cols, rows, { total: towns.length, empty: { icon: "town", text: t("empty_towns") }, id: "town_id", defaultSort: "size", defaultAsc: false, onRow: (id, tr) => { state.selTown = +id; pushNav(); $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderTownDetail(+id); }, rowClass: x => (x.town_id === state.selTown ? "sel" : "") });
     if (state.selTown) renderTownDetail(state.selTown);
   }
 
@@ -1590,7 +1605,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       { key: "out", label: t("th_outputs"), icon: "cargo_supplied", render: i => cargoCell(i, "out") },
       { key: "act", label: "", render: i => entBtns(i.industry_id) },
     ];
-    renderTable($("#ind-table"), cols, rows, { total: inds.length, empty: { icon: "industry", text: t("empty_industries") }, id: "industry_id", defaultSort: "name", onRow: (id, tr) => { state.selInd = +id; $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderIndustryDetail(+id); }, rowClass: i => (i.industry_id === state.selInd ? "sel" : "") });
+    renderTable($("#ind-table"), cols, rows, { total: inds.length, empty: { icon: "industry", text: t("empty_industries") }, id: "industry_id", defaultSort: "name", onRow: (id, tr) => { state.selInd = +id; pushNav(); $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderIndustryDetail(+id); }, rowClass: i => (i.industry_id === state.selInd ? "sel" : "") });
     if (state.selInd) renderIndustryDetail(state.selInd);
   }
 
@@ -1692,7 +1707,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       { key: "overflow", label: t("th_overflow"), num: true, render: x => x.overflow ? `<span class="chip bad">${x.overflow}</span>` : "" },  // no overflow: empty cell, not "0"
       { key: "lines", label: t("th_lines"), num: true },
       { key: "act", label: "", render: x => entBtns(x.station_id) },
-    ], stRows, { total: stations.length, empty: { icon: "station", text: t("empty_stations"), hint: t("empty_stations_hint") }, id: "station_id", defaultSort: "used", defaultAsc: false, onRow: (id, tr) => { state.selSt = +id; $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderStationDetail(+id); }, rowClass: x => (x.station_id === state.selSt ? "sel" : "") });
+    ], stRows, { total: stations.length, empty: { icon: "station", text: t("empty_stations"), hint: t("empty_stations_hint") }, id: "station_id", defaultSort: "used", defaultAsc: false, onRow: (id, tr) => { state.selSt = +id; pushNav(); $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderStationDetail(+id); }, rowClass: x => (x.station_id === state.selSt ? "sel" : "") });
     if (state.selSt) renderStationDetail(state.selSt);
     const DEPOT_ICON = { RAIL: "depot_rail", ROAD: "depot_road", TRAM: "depot_tram", WATER: "depot_water", AIR: "depot_air" };
     renderTable($("#dep-table"), [

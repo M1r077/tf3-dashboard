@@ -112,10 +112,31 @@
     const bar = $("#update-bar");
     if (settings.updateCheck === false) { bar.style.display = "none"; return; }
     let d; try { d = await api("/api/update"); } catch (e) { return; }
+    modRevBar(d);
     if (!d || !d.newer || localStorage.getItem("tf3.updateHidden") === d.latest) { bar.style.display = "none"; return; }
     $("#update-text").textContent = t("update_text", { v: d.latest, cur: d.version });
     $("#update-link").href = d.url;
     $("#update-hide").onclick = () => { localStorage.setItem("tf3.updateHidden", d.latest); bar.style.display = "none"; };
+    bar.style.display = "";
+  }
+  // Mod revision: a newer one on GitHub than the game runs (mod.io approval pending) -> how to install it by hand;
+  // a hand-installed copy no newer than the Mod Hub one -> delete it. Text only, nothing is installed. "Hide" skips
+  // that revision only.
+  function modRevBar(d) {
+    const bar = $("#modrev-bar");
+    let key = null;
+    if (d && d.local_stale) {
+      key = "stale" + d.mod_loaded_rev;
+      $("#modrev-text").textContent = t("modstale_text", { dir: d.mod_local_dir, cur: d.mod_loaded_rev, hub: d.mod_hub_rev });
+      $("#modrev-link").style.display = "none";
+    } else if (d && d.mod_newer && d.mod_url) {
+      key = "rev" + d.mod_latest_rev;
+      $("#modrev-text").textContent = t("modrev_text", { v: d.mod_latest_rev, cur: d.mod_loaded_rev, dir: d.mod_local_dir });
+      $("#modrev-link").href = d.mod_url;
+      $("#modrev-link").style.display = "";
+    }
+    if (!key || localStorage.getItem("tf3.modrevHidden") === key) { bar.style.display = "none"; return; }
+    $("#modrev-hide").onclick = () => { localStorage.setItem("tf3.modrevHidden", key); bar.style.display = "none"; };
     bar.style.display = "";
   }
   checkUpdate();

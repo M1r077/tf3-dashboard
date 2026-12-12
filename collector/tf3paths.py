@@ -565,8 +565,18 @@ def _parse_game_log(log: Path) -> dict | None:
         return None
     info: dict = {"log": str(log), "log_mtime": st.st_mtime, "userdata": None, "build": None, "mod_loaded": False,
                   "mod_source": None, "mod_lines": 0, "written": 0, "save_errors": 0, "last_error": None,
-                  "last_mod_line": None, "writes_to": None}
+                  "last_mod_line": None, "writes_to": None, "mod_dir": None, "modio_root": None}
     for line in text.splitlines():
+        # folder the game loaded the mod from (its strings.json, or the copy chosen among duplicates), and the
+        # mod.io install root ("<...>/mod.io/<game id>/mods"), to compare the revisions of the two copies
+        if "/tf3_dashboard_export/" in line and ("Loaded translation string for " in line or "has been selected" in line):
+            m = re.search(r"(?:for|from) (.+?/tf3_dashboard_export)/", line)
+            if m:
+                info["mod_dir"] = m.group(1)
+        if info["modio_root"] is None and "/mod.io/" in line:
+            m = re.search(r"((?:[A-Za-z]:)?/[^'\"]*?/mod\.io/\d+/mods)/\d+/", line)
+            if m:
+                info["modio_root"] = m.group(1)
         if info["userdata"] is None and "User data folder:" in line:
             info["userdata"] = line.split("User data folder:", 1)[1].strip()
         elif info["build"] is None and "Starting up build version:" in line:

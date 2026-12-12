@@ -2540,12 +2540,48 @@ def api_update(q: dict) -> dict:
                 with urllib.request.urlopen(req, timeout=5) as r:
                     rel = json.loads(r.read().decode("utf-8"))
                 if not rel.get("draft") and not rel.get("prerelease"):
-                    _update["latest"] = {"version": (rel.get("tag_name") or "").lstrip("v"), "url": rel.get("html_url")}
+                    mod_rev = None
+                    for a in rel.get("assets") or []:
+                        m = re.fullmatch(r"tf3_dashboard_export-rev(\d+)\.zip", a.get("name") or "")
+                        if m:
+                            mod_rev = int(m.group(1))
+                    _update["latest"] = {"version": (rel.get("tag_name") or "").lstrip("v"), "url": rel.get("html_url"), "mod_rev": mod_rev}
             except Exception:
                 pass
         latest = _update["latest"]
     newer = bool(latest and _ver(latest["version"]) > _ver(VERSION))
-    return {"version": VERSION, "latest": latest["version"] if latest else None, "url": latest["url"] if newer else None, "newer": newer}
+    out = {"version": VERSION, "latest": latest["version"] if latest else None, "url": latest["url"] if newer else None, "newer": newer}
+    out.update(mod_copies(latest))
+    return out
+
+
+def _mod_rev(folder: Path) -> int | None:
+    try:
+        return int(json.loads((folder / "mod.json").read_text(encoding="utf-8")).get("revision"))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def mod_copies(latest: dict | None) -> dict:
+    """Which copy of the mod the game loaded (from its log) and its revision, against the mod of the latest GitHub
+    release and the Mod Hub copy. mod_newer: a newer revision is on GitHub (e.g. still waiting for mod.io approval),
+    installable by hand into <userdata>/mods. local_stale: the hand-installed copy is not newer than the Mod Hub
+    one any more and now hides its updates."""
+    g = tf3paths.game_log(CMD_DIR if CMD_DIR and CMD_DIR.is_dir() else None) or {}
+    ud, loaded_dir = g.get("userdata"), g.get("mod_dir")
+    local_dir = str(Path(ud) / "mods" / "tf3_dashboard_export") if ud else None
+    loaded = _mod_rev(Path(loaded_dir)) if loaded_dir else None
+    is_local = bool(loaded_dir and local_dir and Path(loaded_dir) == Path(local_dir))
+    hub = None
+    if g.get("modio_root"):
+        for d in Path(g["modio_root"]).glob("*"):
+            if (d / "mod.json").is_file() and '"tf3_dashboard_export"' in (d / "mod.json").read_text(encoding="utf-8", errors="replace"):
+                hub = _mod_rev(d)
+    gh_rev = (latest or {}).get("mod_rev")
+    return {"mod_loaded_rev": loaded, "mod_latest_rev": gh_rev, "mod_hub_rev": hub, "mod_local_dir": local_dir,
+            "mod_is_local": is_local, "mod_url": (latest or {}).get("url"),
+            "mod_newer": bool(loaded and gh_rev and gh_rev > loaded and "staging_area" not in (loaded_dir or "")),
+            "local_stale": bool(is_local and loaded and hub and hub >= loaded)}
 
 
 def api_music(q: dict) -> dict:

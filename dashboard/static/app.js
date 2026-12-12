@@ -957,6 +957,15 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     const load = lines.map(l => { const c = l.capacities.reduce((a, x) => ({ u: a.u + (x.used || 0), c: a.c + (x.capacity || 0) }), { u: 0, c: 0 }); return { l, p: c.c ? 100 * c.u / c.c : 0, u: c.u, c: c.c }; }).filter(x => x.c > 0).sort((a, b) => b.p - a.p).slice(0, 10);
     // a line above 90 % is short of vehicles (people left on the platform), not a success: red; 80-90 orange
     Charts.hbars($("#chart-lines-load"), load.map(x => ({ id: x.l.line_id, label: x.l.name, value: x.p, max: 100, color: x.p > 90 ? "#f85149" : x.p > 80 ? "#e8b04b" : x.p < 25 ? "#8b98a8" : "#3fb950", text: `${Math.round(x.p)} % (${Math.round(x.u)}/${Math.round(x.c)})` })), toLine);
+    // the other end: lines running mostly empty (too many vehicles, or a weak route); grey below 25 % as above
+    const empty = lines.map(l => { const c = l.capacities.reduce((a, x) => ({ u: a.u + (x.used || 0), c: a.c + (x.capacity || 0) }), { u: 0, c: 0 }); return { l, p: c.c ? 100 * c.u / c.c : 0, u: c.u, c: c.c }; }).filter(x => x.c > 0).sort((a, b) => a.p - b.p).slice(0, 10);
+    Charts.hbars($("#chart-lines-empty"), empty.map(x => ({ id: x.l.line_id, label: x.l.name, value: x.p, max: 100, color: x.p < 25 ? "#8b98a8" : "#3fb950", text: `${Math.round(x.p)} % (${Math.round(x.u)}/${Math.round(x.c)})` })), toLine);
+    // balance: the average over settings.balYears full years (Lines tab column), else the current year's
+    const bal = lines.map(l => ({ l, v: l.avg_balance ?? l.balance_year })).filter(x => x.v != null);
+    const balMax = Math.max(1, ...bal.map(x => Math.abs(x.v)));
+    const balBars = (arr) => arr.map(x => ({ id: x.l.line_id, label: x.l.name, value: Math.abs(x.v), max: balMax, color: x.v < 0 ? "#f85149" : "#3fb950", text: money(x.v) }));
+    Charts.hbars($("#chart-lines-best"), balBars(bal.slice().sort((a, b) => b.v - a.v).slice(0, 10)), toLine);
+    Charts.hbars($("#chart-lines-worst"), balBars(bal.slice().sort((a, b) => a.v - b.v).slice(0, 10)), toLine);
     // busiest stations: waiting items against the station's capacity (platforms + pool), the Stations table's thresholds
     const busy = (sd.stations || []).map(st => { const c = (st.terminal_capacity || 0) + (st.pool_capacity || 0); return { st, c, p: c ? 100 * (st.used || 0) / c : 0 }; }).filter(x => x.c > 0).sort((a, b) => b.p - a.p).slice(0, 10);
     // cards pinned here from another tab (Layout.pin): render that tab's data too, it fills them in place

@@ -2,6 +2,11 @@
 
 Mod revision and companion version are released together (see README, Install). Public notes on mod.io carry the latest entry only.
 
+## Companion 0.24.1 - 12 December 2026 (mod revision 34, unchanged)
+
+- New mod revision not yet in the Mod Hub: when the latest GitHub release holds a newer mod revision than the one the game runs (for example while mod.io is still approving it), a bar explains how to install it by hand: download tf3_dashboard_export-rev<N>.zip, extract it so that mod.json sits directly in <userdata>/mods/tf3_dashboard_export, restart the game. The Mod Hub subscription can stay: the game picks that copy. Nothing is downloaded or installed for you.
+- A second bar tells you when a hand-installed copy is no longer newer than the Mod Hub one: it then hides the Mod Hub updates, delete that folder. "Hide" skips the notice for that revision. Both bars follow the Update check setting.
+
 ## Companion 0.24.0 - 12 December 2026 (mod revision 34)
 
 - Detail drawer. On the Vehicles, Lines, Towns, Industries and Stations tabs the table now uses the full width, and the detail of the row you click floats over its right side. The open lock pins it beside the table instead (closed lock), a click on the lock switches back; the cross closes it. Its width is dragged on its left edge. Each tab has two layouts, one with nothing selected and one with the detail pinned: in layout edit mode a switch "Nothing selected / Item selected" shows the one you arrange, and both, with the drawer's state, are part of the layout presets. A hint in each toolbar says a click on a row opens its details.

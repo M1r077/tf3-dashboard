@@ -710,6 +710,8 @@ dialog#cargo-picker .cp-tile span { max-width: 100%; overflow: hidden; text-over
 dialog#cargo-picker .cp-tile:hover { opacity: .85; border-color: var(--muted); }
 dialog#cargo-picker .cp-tile.on { opacity: 1; border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 18%, var(--panel2)); }
 dialog#cargo-picker .cp-tile.on .ico { filter: none; }
+dialog#cargo-picker .cp-tile.na { border-style: dashed; }
+dialog#cargo-picker .cp-tile.na.on { border-color: var(--warn); }
 dialog#cargo-picker .cp-foot { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
 dialog#cargo-picker .cp-foot .cp-count { margin: 0 auto; font-size: 12px; }
 

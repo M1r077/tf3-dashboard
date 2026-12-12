@@ -984,6 +984,40 @@ local LD = { INCOMPAT = 0.25 }  -- INCOMPAT: IncompatibilityModifier of cargo_re
 LD.FILE = PREFIX .. "line_detail"
 LD.want = nil
 
+-- Cargo this stop can load, as the game's cargo filter window builds it (cargofilter_window.tl, build 40459):
+-- cargo_util.getLoadableCargoTypesForStation for every station of the group (output piles and storage of what is in
+-- the catchment area; an unpinned storage counts for every cargo type of its set), plus what other lines - and the
+-- other stops of this line - already load at this station group. Sorted cargo ids.
+function LD.loadable(l, stopIndex1, stationGroup)
+	local set = {}
+	local sg = comp(stationGroup, api.type.ComponentType.STATION_GROUP)
+	for _, s in ipairs(arr(sg and sg.stations)) do
+		for _, e in pairs(api.engine.system.catchmentAreaSystem.getStationCatchables(s, true)) do
+			local sl = comp(e, api.type.ComponentType.STOCK_LIST)
+			for _, st in ipairs(arr(sl and sl.stocks)) do
+				if st.type == api.type.enum.StockListType.OutputStock then
+					set[num(st.cargoType)] = true
+				elseif st.type == api.type.enum.StockListType.StorageStock then
+					if (num(st.cargoType) or -1) >= 0 then set[num(st.cargoType)] = true
+					else api.res.cargoTypeRep.forEachCargoType(st.cargoTypes, function(ct) set[num(ct)] = true end) end
+				end
+			end
+		end
+	end
+	for _, le in ipairs(arr(api.engine.system.lineSystem.getLinesForStationGroup(stationGroup))) do
+		local other = comp(le, api.type.ComponentType.LINE)
+		for j, os2 in ipairs(arr(other and other.stops)) do
+			if not (le == l and j == stopIndex1) then
+				for k, v in pairs(os2.stopConfig.load or {}) do if v then set[num(k) - 1] = true end end
+			end
+		end
+	end
+	local out = {}
+	for ct in pairs(set) do out[#out + 1] = ct end
+	table.sort(out)
+	return out
+end
+
 -- Can the line's vehicles use this terminal? Same test as line_util.isLineCompatibleWithTransportMode: the modes of
 -- the edge at the terminal's vehicle node. tpNet must come from getTpNetData() in the SAME frame (the game does it that
 -- way, line_util.tl:1453-1474; a copy from an earlier frame is what crashed). nil = unknown, false = incompatible.
@@ -1166,6 +1200,7 @@ function LD.collect(l)
 		local st = { stop_index = i }
 		if whole[i] then
 			pcall(function() st.terminals = terminalsOfGroup(s.stationGroup, lineModes, classes, tpNet, true) end)
+			pcall(function() st.loadable = LD.loadable(l, i, s.stationGroup) end)
 			if overOn and st.terminals then pcall(function()
 				local over = {}
 				for stTerm in pairs(sys.transportVehicleSystem.checkLineStopForVehicleOverlength(l, i - 1)) do

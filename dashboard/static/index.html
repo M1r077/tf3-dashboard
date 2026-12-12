@@ -167,6 +167,18 @@
         <h2><i class="ico" data-ico="terminal_full"></i><span data-i18n="lines_loaded"></span></h2>
         <canvas id="chart-lines-load"></canvas>
       </div>
+      <div class="card" data-panel="lines-empty" data-w="4">
+        <h2><i class="ico" data-ico="terminal_full"></i><span data-i18n="lines_empty"></span></h2>
+        <canvas id="chart-lines-empty"></canvas>
+      </div>
+      <div class="card" data-panel="lines-best" data-w="4">
+        <h2><i class="ico" data-ico="money"></i><span data-i18n="lines_best"></span></h2>
+        <canvas id="chart-lines-best"></canvas>
+      </div>
+      <div class="card" data-panel="lines-worst" data-w="4">
+        <h2><i class="ico" data-ico="money"></i><span data-i18n="lines_worst"></span></h2>
+        <canvas id="chart-lines-worst"></canvas>
+      </div>
       <div class="card" data-panel="stations-busy" data-w="4">
         <h2><i class="ico" data-ico="station"></i><span data-i18n="stations_busy"></span> <small data-i18n="stations_busy_sub"></small></h2>
         <canvas id="chart-stations-busy"></canvas>
@@ -191,6 +203,7 @@
 </div>
     <div class="panels" data-layout="vehicles">
       <div class="card tablecard" data-panel="veh-table" data-w="7"><table id="veh-table" class="data"></table></div>
+      <div class="card tablecard" data-panel="stock" data-w="7"><h2><i class="ico" data-ico="vehicles"></i><span data-i18n="stock_title"></span></h2><table id="stock-table" class="data"></table></div>
       <div class="card sticky" id="veh-detail" data-panel="veh-detail" data-w="5"><h2 data-i18n="detail"></h2><p class="muted" data-i18n="click_vehicle"></p></div>
     </div>
   </section>

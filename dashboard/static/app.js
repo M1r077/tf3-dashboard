@@ -966,6 +966,15 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     const load = lines.map(l => { const c = l.capacities.reduce((a, x) => ({ u: a.u + (x.used || 0), c: a.c + (x.capacity || 0) }), { u: 0, c: 0 }); return { l, p: c.c ? 100 * c.u / c.c : 0, u: c.u, c: c.c }; }).filter(x => x.c > 0).sort((a, b) => b.p - a.p).slice(0, 10);
     // a line above 90 % is short of vehicles (people left on the platform), not a success: red; 80-90 orange
     Charts.hbars($("#chart-lines-load"), load.map(x => ({ id: x.l.line_id, label: x.l.name, value: x.p, max: 100, color: x.p > 90 ? "#f85149" : x.p > 80 ? "#e8b04b" : x.p < 25 ? "#8b98a8" : "#3fb950", text: `${Math.round(x.p)} % (${Math.round(x.u)}/${Math.round(x.c)})` })), toLine);
+    // the other end: lines running mostly empty (too many vehicles, or a weak route); grey below 25 % as above
+    const empty = lines.map(l => { const c = l.capacities.reduce((a, x) => ({ u: a.u + (x.used || 0), c: a.c + (x.capacity || 0) }), { u: 0, c: 0 }); return { l, p: c.c ? 100 * c.u / c.c : 0, u: c.u, c: c.c }; }).filter(x => x.c > 0).sort((a, b) => a.p - b.p).slice(0, 10);
+    Charts.hbars($("#chart-lines-empty"), empty.map(x => ({ id: x.l.line_id, label: x.l.name, value: x.p, max: 100, color: x.p < 25 ? "#8b98a8" : "#3fb950", text: `${Math.round(x.p)} % (${Math.round(x.u)}/${Math.round(x.c)})` })), toLine);
+    // balance: the average over settings.balYears full years (Lines tab column), else the current year's
+    const bal = lines.map(l => ({ l, v: l.avg_balance ?? l.balance_year })).filter(x => x.v != null);
+    const balMax = Math.max(1, ...bal.map(x => Math.abs(x.v)));
+    const balBars = (arr) => arr.map(x => ({ id: x.l.line_id, label: x.l.name, value: Math.abs(x.v), max: balMax, color: x.v < 0 ? "#f85149" : "#3fb950", text: money(x.v) }));
+    Charts.hbars($("#chart-lines-best"), balBars(bal.slice().sort((a, b) => b.v - a.v).slice(0, 10)), toLine);
+    Charts.hbars($("#chart-lines-worst"), balBars(bal.slice().sort((a, b) => a.v - b.v).slice(0, 10)), toLine);
     // busiest stations: waiting items against the station's capacity (platforms + pool), the Stations table's thresholds
     const busy = (sd.stations || []).map(st => { const c = (st.terminal_capacity || 0) + (st.pool_capacity || 0); return { st, c, p: c ? 100 * (st.used || 0) / c : 0 }; }).filter(x => x.c > 0).sort((a, b) => b.p - a.p).slice(0, 10);
     // cards pinned here from another tab (Layout.pin): render that tab's data too, it fills them in place
@@ -1029,10 +1038,10 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     const q = $("#veh-filter").value.toLowerCase(), worn = $("#veh-worn").checked, prob = $("#veh-problem").checked;
     const drill = state.vehDrill, dEl = $("#veh-drill");
     if (dEl) {
-      dEl.innerHTML = drill ? `<button class="tbtn active" title="${esc(t("drill_clear"))}" style="--c:${CARRIER_COLOR[drill.carrier] || "#888"}">${ico(ICON_BY_CARRIER[drill.carrier] || "veh_car", "sm")}<small>${CA(drill.carrier)}${drill.kind === "all" ? "" : " · " + (drill.kind === "stuck" ? t("th_idle") : ST(drill.kind))}</small>${ico("close", "sm")}</button>` : "";
-      const b = $("button", dEl); if (b) b.addEventListener("click", () => { state.vehDrill = null; renderVehicles(); });
+      dEl.innerHTML = (state.vehModel ? `<button class="tbtn active stockclr" title="${esc(t("drill_clear"))}"><small>${esc((state.cache.models?.models || []).find(m => m.key === state.vehModel)?.name || state.vehModel)}</small>${ico("close", "sm")}</button>` : "") + (drill ? `<button class="tbtn active" title="${esc(t("drill_clear"))}" style="--c:${CARRIER_COLOR[drill.carrier] || "#888"}">${ico(ICON_BY_CARRIER[drill.carrier] || "veh_car", "sm")}<small>${CA(drill.carrier)}${drill.kind === "all" ? "" : " · " + (drill.kind === "stuck" ? t("th_idle") : ST(drill.kind))}</small>${ico("close", "sm")}</button>` : "");
+      $$("button", dEl).forEach(b => b.addEventListener("click", () => { if (b.classList.contains("stockclr")) state.vehModel = null; else state.vehDrill = null; renderVehicles(); }));
     }
-    const rows = veh.filter(v => (!drill || drillMatch(v, drill)) && (!q || [v.name, v.line_name, v.town_name, v.model, ...(v.capacities || []).map(c => cargoName(c.cargo))].join(" ").toLowerCase().includes(q)) && (!state.vehTypes.size || state.vehTypes.has(vehType(v))) && (!state.vehStates.size || state.vehStates.has(v.state)) && (!worn || (v.maintenance != null && v.maintenance < 0.5)) && (!prob || v.no_path || v.user_stopped || noLine(v) || v.days_in_depot > 2));
+    const rows = veh.filter(v => (!drill || drillMatch(v, drill)) && (!state.vehModel || (v.parts || "").split(",").some(p => p.replace(/^-/, "") === state.vehModel)) && (!q || [v.name, v.line_name, v.town_name, v.model, ...(v.capacities || []).map(c => cargoName(c.cargo))].join(" ").toLowerCase().includes(q)) && (!state.vehTypes.size || state.vehTypes.has(vehType(v))) && (!state.vehStates.size || state.vehStates.has(v.state)) && (!worn || (v.maintenance != null && v.maintenance < 0.5)) && (!prob || v.no_path || v.user_stopped || noLine(v) || v.days_in_depot > 2));
     $("#veh-count").textContent = `${rows.length} / ${veh.length}`;
     const cols = [
       { key: "name", label: t("th_vehicle"), render: v => `${esc(v.name)}${v.model ? `<br><small>${esc(v.model)}</small>` : ""}` },
@@ -1055,6 +1064,39 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     ];
     renderTable($("#veh-table"), cols, rows, { total: veh.length, empty: { icon: "vehicles", text: t("empty_vehicles"), hint: t("empty_vehicles_hint") }, id: "vehicle_id", defaultSort: "name", onRow: (id, tr) => { state.selVeh = +id; pushNav(); $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderVehicleDetail(+id); }, rowClass: v => (v.vehicle_id === state.selVeh ? "sel" : "") });
     if (state.selVeh) renderVehicleDetail(state.selVeh);
+    renderStock(veh);
+  }
+
+  // Rolling stock: every part of every consist (vehicle.parts) counted per model, joined to the model catalogue for
+  // its cargo and availability. Age = the oldest consist holding the model (the game keeps one purchase time per
+  // consist). A click filters the vehicle table to the consists holding that model.
+  async function renderStock(veh) {
+    const el = $("#stock-table"); if (!el) return;
+    const now = Date.now();
+    if (!state.cache.models || now - state.cache.modelsAt > 60000) { state.cache.models = await api("/api/models"); state.cache.modelsAt = now; }
+    const cat = state.cache.models, byKey = new Map((cat.models || []).map(m => [m.key, m])), year = cat.year;
+    const ctype = new Map((cat.cargo_types || []).map(c => [String(c.cargo_id), { cargo: c.name, cargo_key: c.key }]));
+    const g = new Map();
+    veh.forEach(v => {
+      const seen = new Set();
+      (v.parts || "").split(",").filter(Boolean).forEach(p => {
+        const k = p.replace(/^-/, ""); let r = g.get(k);
+        if (!r) { const m = byKey.get(k) || {}; r = { key: k, model_key: k, model: m.name || k, carrier: m.carrier || v.carrier, category: m.category || "", year_to: m.year_to, caps: m.capacities || {}, n: 0, consists: 0, age: null, lifespan: m.lifespan != null ? m.lifespan * 1000 : null }; g.set(k, r); }
+        r.n++;
+        if (!seen.has(k)) { seen.add(k); r.consists++; if (v.age != null && (r.age == null || v.age > r.age)) r.age = v.age; }
+      });
+    });
+    const rows = [...g.values()];
+    const cols = [
+      { key: "model", label: t("th_model"), render: r => `<span class="vehicon">${modelImg(r)}</span> ${esc(r.model)}${r.category ? `<br><small>${esc(r.category)}</small>` : ""}`, sticky: true },
+      { key: "n", label: t("th_count"), num: true },
+      { key: "consists", label: t("th_consists"), num: true },
+      { key: "cargo", label: t("th_cargo"), sortValue: r => Object.keys(r.caps).length, render: r => Object.entries(r.caps).map(([id, c]) => `${cargoIcon(ctype.get(id) || id)}${c}`).join(" ") },
+      { key: "year_to", label: t("th_available_to"), num: true, sortValue: r => r.year_to ?? 99999, render: r => r.year_to == null ? "-" : `<span class="${year != null && r.year_to < year ? "mneg" : ""}" title="${esc(year != null && r.year_to < year ? t("stock_out_tip") : "")}">${r.year_to}</span>` },
+      { key: "age", label: t("th_oldest"), num: true, render: r => vehAge(r) },
+    ];
+    renderTable(el, cols, rows, { id: "key", defaultSort: "n", defaultAsc: false, empty: { icon: "vehicles", text: t("empty_vehicles") },
+      onRow: (id) => { state.vehModel = state.vehModel === id ? null : id; renderVehicles(); }, rowClass: r => (r.key === state.vehModel ? "sel" : "") });
   }
 
   async function renderVehicleDetail(id) {

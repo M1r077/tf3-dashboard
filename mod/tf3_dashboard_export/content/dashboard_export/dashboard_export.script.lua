@@ -621,7 +621,9 @@ function CACHE.modelInfo(modelId)
 		local md = api.res.modelRep.get(id); md = md and md.metadata
 		if not md then return end
 		local d, lv = md.description, (md.landVehicle or md.waterVehicle or md.airVehicle)
-		m = { name = d and d.name ~= "" and d.name or nil, ts = lv and num(lv.topSpeed) or nil }
+		-- ls = lifespan as gui/line_vehicle_mgmt/vehicle_util.tl getLifespan: metadata.maintenance.lifespan * 1000
+		m = { name = d and d.name ~= "" and d.name or nil, ts = lv and num(lv.topSpeed) or nil,
+			ls = md.maintenance and num(md.maintenance.lifespan) and num(md.maintenance.lifespan) * 1000 or nil }
 	end)
 	CACHE.model[id] = m
 	return m or nil
@@ -937,13 +939,18 @@ local function vehicleStaticItem(v)
 	end)
 	pcall(function()
 		-- top speed of the consist in km/h = the slowest part (metadata.landVehicle / waterVehicle / airVehicle.topSpeed, m/s)
-		local top
+		-- age: the earliest bought part, on a tie the shortest lifespan (vehicle_util.getMinPurchaseTimeAndLifespan,
+		-- the Age column of the game's line window)
+		local top, pt, ls
 		for _, p in ipairs(arr(tv.transportVehicleConfig.vehicles)) do
 			local m = CACHE.modelInfo(p.part.modelId)
 			local ts = m and m.ts
 			if ts and ts > 0 and (not top or ts < top) then top = ts end
+			local t, l = num(p.purchaseTime), m and m.ls
+			if t and (not pt or t < pt or (t == pt and l and (not ls or l < ls))) then pt, ls = t, l end
 		end
 		if top then rec.top_speed = math.floor(top * 3.6 + 0.5) end
+		rec.purchase_time, rec.lifespan = pt, ls
 	end)
 	pcall(function() rec.running_cost = num(api.engine.util.vehicle.getRunningCost(v)) end)
 	pcall(function() rec.value = num(api.engine.util.vehicle.getDepreciatedValue(v)) end)
@@ -983,6 +990,40 @@ end
 local LD = { INCOMPAT = 0.25 }  -- INCOMPAT: IncompatibilityModifier of cargo_react_util.tl
 LD.FILE = PREFIX .. "line_detail"
 LD.want = nil
+
+-- Cargo this stop can load, as the game's cargo filter window builds it (cargofilter_window.tl, build 40459):
+-- cargo_util.getLoadableCargoTypesForStation for every station of the group (output piles and storage of what is in
+-- the catchment area; an unpinned storage counts for every cargo type of its set), plus what other lines - and the
+-- other stops of this line - already load at this station group. Sorted cargo ids.
+function LD.loadable(l, stopIndex1, stationGroup)
+	local set = {}
+	local sg = comp(stationGroup, api.type.ComponentType.STATION_GROUP)
+	for _, s in ipairs(arr(sg and sg.stations)) do
+		for _, e in pairs(api.engine.system.catchmentAreaSystem.getStationCatchables(s, true)) do
+			local sl = comp(e, api.type.ComponentType.STOCK_LIST)
+			for _, st in ipairs(arr(sl and sl.stocks)) do
+				if st.type == api.type.enum.StockListType.OutputStock then
+					set[num(st.cargoType)] = true
+				elseif st.type == api.type.enum.StockListType.StorageStock then
+					if (num(st.cargoType) or -1) >= 0 then set[num(st.cargoType)] = true
+					else api.res.cargoTypeRep.forEachCargoType(st.cargoTypes, function(ct) set[num(ct)] = true end) end
+				end
+			end
+		end
+	end
+	for _, le in ipairs(arr(api.engine.system.lineSystem.getLinesForStationGroup(stationGroup))) do
+		local other = comp(le, api.type.ComponentType.LINE)
+		for j, os2 in ipairs(arr(other and other.stops)) do
+			if not (le == l and j == stopIndex1) then
+				for k, v in pairs(os2.stopConfig.load or {}) do if v then set[num(k) - 1] = true end end
+			end
+		end
+	end
+	local out = {}
+	for ct in pairs(set) do out[#out + 1] = ct end
+	table.sort(out)
+	return out
+end
 
 -- Can the line's vehicles use this terminal? Same test as line_util.isLineCompatibleWithTransportMode: the modes of
 -- the edge at the terminal's vehicle node. tpNet must come from getTpNetData() in the SAME frame (the game does it that
@@ -1166,6 +1207,7 @@ function LD.collect(l)
 		local st = { stop_index = i }
 		if whole[i] then
 			pcall(function() st.terminals = terminalsOfGroup(s.stationGroup, lineModes, classes, tpNet, true) end)
+			pcall(function() st.loadable = LD.loadable(l, i, s.stationGroup) end)
 			if overOn and st.terminals then pcall(function()
 				local over = {}
 				for stTerm in pairs(sys.transportVehicleSystem.checkLineStopForVehicleOverlength(l, i - 1)) do

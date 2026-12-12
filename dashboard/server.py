@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "0.23.0"  # companion version (semver); build_release.py reads this line
+VERSION = "0.24.0"  # companion version (semver); build_release.py reads this line
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "collector"))
@@ -773,9 +773,11 @@ def api_lines(q: dict) -> dict:
                   WHERE vs.snapshot_id=(SELECT MAX(x.snapshot_id) FROM vehicle_state x JOIN snapshot sx ON sx.snapshot_id=x.snapshot_id WHERE sx.game_id={int(gid)}) GROUP BY vs.line_id""", (gid,))
     vmap = {v["line_id"]: v for v in veh}
     stops = rows("""SELECT line_id, stop_index, name, station_group, station, terminal, load_mode, min_wait, max_wait, max_add_wait, waypoints,
-                           force_unload, no_load, max_load, terminals, alternatives, waiting, gone
+                           force_unload, no_load, max_load, terminals, alternatives, waiting, gone, loadable
                     FROM line_stop WHERE game_id=? ORDER BY line_id, stop_index""", (gid,))
     for st in stops:
+        loadable = st.get("loadable")
+        st["loadable"] = json.loads(loadable) if loadable else None  # None = not known yet (older mod, line never opened)
         for k in ("no_load", "max_load", "terminals", "alternatives", "waiting"):
             try:
                 st[k] = json.loads(st[k]) if st.get(k) else []
@@ -838,12 +840,13 @@ def api_line_history(q: dict) -> dict:
     hist.reverse()
     _stamp(hist)
     # vehicles currently assigned to this line (latest snapshot) with the name of their next stop
-    veh = rows(f"""SELECT v.vehicle_id, v.name, v.carrier, v.icon_type, v.model, v.model_key, v.parts, v.capacity, vs.state, vs.speed_ms, vs.load, vs.maintenance,
+    veh = rows(f"""SELECT v.vehicle_id, v.name, v.carrier, v.icon_type, v.model, v.model_key, v.parts, v.capacity, v.purchase_time, v.lifespan, vs.state, vs.speed_ms, vs.load, vs.maintenance,
                   vs.stop_index, vs.no_path, vs.user_stopped, vs.days_in_depot, vs.days_at_terminal, st.name AS stop_name
                   FROM vehicle v JOIN vehicle_state vs ON vs.vehicle_id=v.vehicle_id
                   LEFT JOIN line_stop st ON st.game_id=v.game_id AND st.line_id=vs.line_id AND st.stop_index=vs.stop_index+1  -- game stopIndex is 0-based, line_stop is 1-based
                   WHERE v.game_id=? AND vs.line_id=? AND vs.snapshot_id=(SELECT MAX(x.snapshot_id) FROM vehicle_state x JOIN snapshot sx ON sx.snapshot_id=x.snapshot_id WHERE sx.game_id={int(gid)})
                   ORDER BY vs.stop_index, v.name""", (gid, lid))
+    _ages(gid, veh)
     return {"history": hist, "vehicles": veh, "finance": _line_finance(gid, lid)}
 
 
@@ -1037,14 +1040,24 @@ def _cargo_on_board(gid: int, rows_: list[dict]) -> None:
 
 def api_vehicles(q: dict) -> dict:
     gid = _gid()
-    veh = rows(f"""SELECT v.vehicle_id, v.name, v.carrier, v.capacity, v.capacities, v.icon_type, v.model, v.model_key, v.parts, vs.*, l.name AS line_name, t.name AS town_name
+    veh = rows(f"""SELECT v.vehicle_id, v.name, v.carrier, v.capacity, v.capacities, v.icon_type, v.model, v.model_key, v.parts, v.purchase_time, v.lifespan, vs.*, l.name AS line_name, t.name AS town_name
                   FROM vehicle v JOIN vehicle_state vs ON vs.vehicle_id=v.vehicle_id
                   LEFT JOIN line l ON l.game_id=v.game_id AND l.line_id=vs.line_id
                   LEFT JOIN town t ON t.game_id=v.game_id AND t.town_id=vs.closest_town
                   WHERE v.game_id=? AND vs.snapshot_id=(SELECT MAX(x.snapshot_id) FROM vehicle_state x JOIN snapshot sx ON sx.snapshot_id=x.snapshot_id WHERE sx.game_id={int(gid)})
                   ORDER BY v.carrier, l.name, v.name""", (gid,))
     _cargo_on_board(gid, veh)
+    _ages(gid, veh)
     return {"vehicles": veh}
+
+
+def _ages(gid: int, veh: list) -> None:
+    """age = game time now - purchase time, as the Age column of the game's line window (mod rev 34+, else None)."""
+    last = one("SELECT MAX(game_time_ms) AS t FROM snapshot WHERE game_id=?", (gid,))
+    now = last["t"] if last else None
+    for v in veh:
+        pt = v.get("purchase_time")
+        v["age"] = now - pt if now is not None and pt is not None else None
 
 
 def api_towns(q: dict) -> dict:
@@ -2506,6 +2519,35 @@ def game_music_tracks() -> list[str]:
     return out
 
 
+_update = {"at": 0.0, "latest": None}
+_update_lock = threading.Lock()
+UPDATE_URL = "https://api.github.com/repos/M1r077/tf3-dashboard/releases/latest"
+
+
+def _ver(s: str) -> tuple:
+    return tuple(int(x) for x in re.findall(r"\d+", s or "")[:3])
+
+
+def api_update(q: dict) -> dict:
+    """Newest companion release on GitHub (asked by the page only when the update check is on). One request at most
+    every 6 hours; any failure (offline, rate limit) simply reports nothing new."""
+    import urllib.request
+    with _update_lock:
+        if time.time() - _update["at"] > 6 * 3600:
+            _update["at"] = time.time()
+            try:
+                req = urllib.request.Request(UPDATE_URL, headers={"User-Agent": "tf3-dashboard/" + VERSION, "Accept": "application/vnd.github+json"})
+                with urllib.request.urlopen(req, timeout=5) as r:
+                    rel = json.loads(r.read().decode("utf-8"))
+                if not rel.get("draft") and not rel.get("prerelease"):
+                    _update["latest"] = {"version": (rel.get("tag_name") or "").lstrip("v"), "url": rel.get("html_url")}
+            except Exception:
+                pass
+        latest = _update["latest"]
+    newer = bool(latest and _ver(latest["version"]) > _ver(VERSION))
+    return {"version": VERSION, "latest": latest["version"] if latest else None, "url": latest["url"] if newer else None, "newer": newer}
+
+
 def api_music(q: dict) -> dict:
     """Audio for the camera travelling: the player's files in <companion>/music/ (not recursive) and the game's own
     soundtrack ("game:<entry>" names, read from the game's music.zip on demand)."""
@@ -2543,7 +2585,7 @@ ROUTES = {
     "/api/line_history": api_line_history, "/api/vehicles": api_vehicles, "/api/fleet": api_fleet, "/api/vehicle_history": api_vehicle_history, "/api/towns": api_towns,
     "/api/town_history": api_town_history, "/api/industries": api_industries, "/api/industry_history": api_industry_history, "/api/stations": api_stations,
     "/api/station_history": api_station_history, "/api/depots": api_depots, "/api/map": api_map, "/api/map_cargo": api_map_cargo, "/api/geo": api_geo, "/api/heightmap": api_heightmap, "/api/line_paths": api_line_paths, "/api/distance": api_distance, "/api/travellings": api_travellings, "/api/diag": api_diag, "/api/views": api_views,
-    "/api/games": api_games, "/api/music": api_music, "/api/models": api_models, "/api/line_finance": api_line_finance,
+    "/api/games": api_games, "/api/music": api_music, "/api/update": api_update, "/api/models": api_models, "/api/line_finance": api_line_finance,
 }
 
 POST_MAX_BYTES = 2 * 1024 * 1024  # request body limit; a line tour with its whole ground track stays well below

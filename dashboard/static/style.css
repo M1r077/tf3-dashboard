@@ -307,7 +307,7 @@ table.kv td .pile { margin-left: 8px; white-space: nowrap; }  /* industry pile n
 
 /* ---------------- alerts */
 .alerts { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; }
-.alert { display: grid; grid-template-columns: 8px var(--isz) 1fr auto auto; gap: 10px; align-items: center; padding: 6px 10px; background: var(--panel2); border-radius: 6px; border: 1px solid var(--border); }
+.alert { display: grid; grid-template-columns: 8px var(--isz) minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 6px 10px; background: var(--panel2); border-radius: 6px; border: 1px solid var(--border); }
 .alert .sev { width: 8px; height: 100%; min-height: 28px; border-radius: 3px; }
 .alert .sev.bad { background: var(--bad); } .alert .sev.warn { background: var(--warn); } .alert .sev.info { background: var(--info); }
 .alert .what { font-weight: 600; }
@@ -335,7 +335,7 @@ body.layout-edit .panels > .card.hidden-panel { display: none; }
 body.layout-edit .panels > .card.dragging { opacity: .4; }
 body.layout-edit .panels > .card.drag-over { outline: 2px solid var(--accent2); background: var(--hover2); }
 body.layout-edit .panels > .card.resizing { outline: 2px solid var(--accent); user-select: none; }
-body.layout-edit .panels > .card > *:not(.panel-tools):not(.rz):not(.rz-ghost) { pointer-events: none; }
+body.layout-edit .panels > .card > *:not(.panel-tools):not(.rz):not(.rz-ghost):not(.drawer-edge) { pointer-events: none; }
 body.layout-edit .panels > .card > h2 { display: none; }
 body.layout-edit .panels > .card > .panel-tools + .toolbar { pointer-events: none; }
 /* edit mode: the card must not scroll, or the tools bar and resize handles (absolute, inside the card) scroll away with the table */
@@ -710,6 +710,8 @@ dialog#cargo-picker .cp-tile span { max-width: 100%; overflow: hidden; text-over
 dialog#cargo-picker .cp-tile:hover { opacity: .85; border-color: var(--muted); }
 dialog#cargo-picker .cp-tile.on { opacity: 1; border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 18%, var(--panel2)); }
 dialog#cargo-picker .cp-tile.on .ico { filter: none; }
+dialog#cargo-picker .cp-tile.na { border-style: dashed; }
+dialog#cargo-picker .cp-tile.na.on { border-color: var(--warn); }
 dialog#cargo-picker .cp-foot { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
 dialog#cargo-picker .cp-foot .cp-count { margin: 0 auto; font-size: 12px; }
 
@@ -834,3 +836,41 @@ table.kv.boosters .bar.ok > i { background: var(--ok, #3fb950); }
 #cost .cmdhint { margin-top: 6px; }
 #cost .btns { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
 #cost .pmsg { opacity: 0; transition: opacity .3s; color: var(--muted); font-size: 11px; } #cost .pmsg.on { opacity: 1; }
+
+/* detail drawer (drawer.js): the detail floats over the table from the right (class drawer-mode on the grid, whose
+   layout is then "<tab>:free", without the detail). Layout edit mode shows either state, see #drawer-edit. */
+.panels.drawer-mode > .card.sticky { position: fixed !important; top: var(--drawer-top, 0); right: 0; bottom: 0; left: auto; width: var(--drawer-w, 42vw); height: auto !important; max-height: none !important; margin: 0; z-index: 30; border-radius: var(--radius) 0 0 var(--radius); box-shadow: -8px 0 24px rgba(0,0,0,.35); overflow: auto; transform: translateX(105%); visibility: hidden; transition: transform .2s ease, visibility 0s .2s; }
+.panels.drawer-mode > .card.sticky.drawer-open { transform: none; visibility: visible; transition: transform .2s ease; }
+.drawer-tools { position: sticky; top: 0; float: right; display: flex; gap: 2px; z-index: 5; margin: -4px -6px 0 8px; }
+.drawer-edge { display: none; }
+.panels.drawer-mode > .card.sticky > .drawer-edge { display: block; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; cursor: ew-resize; }
+.panels.drawer-mode > .card.sticky > .drawer-edge:hover, body.layout-edit .panels.drawer-mode > .card.sticky > .drawer-edge { background: color-mix(in srgb, var(--accent) 40%, transparent); }
+body.layout-edit .panels.drawer-mode > .card.sticky { outline: 2px dashed var(--accent); outline-offset: -2px; }
+body.layout-edit .panels.drawer-sel > .card:not(.sticky) { opacity: .45; pointer-events: none; }
+#drawer-edit { display: inline-flex; gap: 10px; align-items: center; }
+#drawer-edit label { display: inline-flex; gap: 4px; align-items: center; font-size: 13px; color: var(--muted); }
+
+/* row buttons in the first cell (renderTable): under the name, or beside it (setting "Row buttons") */
+table.data td .namecell { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+table.data td .rowacts { line-height: 1; }
+table.data td .rowacts .btn.iconbtn { padding: 1px 3px; opacity: .7; }
+table.data td .rowacts .btn.iconbtn:hover:not(:disabled) { opacity: 1; }
+body.rowacts-beside table.data td .namecell { flex-direction: row; align-items: center; gap: 8px; }
+body.rowacts-beside table.data td .rowacts { margin-left: auto; }
+body.rowacts-beside .alert .rowacts { display: inline-block; margin-left: 8px; }
+.alert .rowacts { margin-top: 3px; line-height: 1; }
+.alert .rowacts .btn.iconbtn { padding: 1px 3px; opacity: .7; }
+.alert .rowacts .btn.iconbtn:hover:not(:disabled) { opacity: 1; }
+body.layout-edit .panels.drawer-mode > .card.sticky > .drawer-edge { width: 10px; z-index: 6; pointer-events: auto; }
+
+/* column picker (gear in the first header of a table) */
+th .colgear { padding: 0 2px; margin-right: 4px; opacity: .55; vertical-align: middle; }
+th .colgear:hover, th .colgear.on { opacity: 1; }
+th .colgear.on { color: var(--accent); }
+dialog#col-picker { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; width: 340px; max-width: 92vw; box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+dialog#col-picker::backdrop { background: rgba(0,0,0,.55); }
+#col-picker .colp-list { max-height: 60vh; overflow: auto; margin: 8px 0; }
+#col-picker .colp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 4px; border-radius: 6px; }
+#col-picker .colp-row:hover { background: var(--panel2); }
+#col-picker .colp-row.fixed { opacity: .6; }
+#col-picker .ico.flip { transform: rotate(180deg); }

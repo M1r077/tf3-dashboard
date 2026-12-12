@@ -186,6 +186,8 @@ CREATE TABLE IF NOT EXISTS vehicle (
     parts       TEXT,                             -- all parts in consist order, comma separated, "-" prefix = reversed
     capacities  TEXT,                             -- JSON {"<cargo id>": capacity} = what the vehicle can carry
     top_speed   INTEGER,                          -- km/h, the slowest part of the consist (model metadata)
+    purchase_time INTEGER,                        -- game time the earliest part was bought (mod rev 34+)
+    lifespan    INTEGER,                          -- lifespan of that part, same unit (game's getMinPurchaseTimeAndLifespan)
     last_seen   TEXT NOT NULL,
     PRIMARY KEY (game_id, vehicle_id)
 );
@@ -290,6 +292,7 @@ CREATE TABLE IF NOT EXISTS line_stop (
     alternatives  TEXT,                           -- JSON list of {station, terminal} the stop may use besides the main one (station/terminal above)
     waiting       TEXT,                           -- JSON list of {cargo_type, total, bad}: items waiting at this stop for this line (NULL = nothing waiting)
     gone          INTEGER,                        -- 1 = the station of this stop was bulldozed, the line still lists it (mod rev 17+)
+    loadable      TEXT,                           -- JSON list of cargo ids the stop can load, as the game's cargo filter window (mod rev 34+; NULL = unknown)
     PRIMARY KEY (game_id, line_id, stop_index)
 );
 

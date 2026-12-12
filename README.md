@@ -170,10 +170,13 @@ The game's userdata folder is found in Steam's `userdata` folder or in `~/Librar
 ## What you see
 
 - **Operations** — fleet in service, load factor and average speed over time, per-carrier summary, stuck or idle
-  vehicles, wear (service first), most unhappy and busiest lines, alerts with jump-to-entity.
+  vehicles, wear (service first), most unhappy, busiest and least loaded lines, most and least profitable lines,
+  alerts with jump-to-entity.
 - **Vehicles** — every vehicle with model icon, line, state, load, speed, condition, history on click. What the
   vehicle carries (mod revision 8): the cargo icons on board with counts, and what it was bought for. Filter by
-  type or cargo. H or the "Horn" button sounds the horn.
+  type or cargo. H or the "Horn" button sounds the horn. **Age** of each vehicle (mod revision 34), as the game's line
+  window shows it. **Rolling stock**: every model in your consists with its count, cargo, last year on sale and oldest
+  consist; a click lists the consists holding it.
 - **Lines** — load now and **average load over the last 12 months** of game time, **average balance over the last
   1-20 financial years** (Settings, 5 by default), headway, waiting passengers/cargo, transported per year, the game's rating, history, and the
   **stop editor**: load mode, min/max waiting time, cargo filter (game icons), preferred and alternative terminals,
@@ -205,6 +208,11 @@ The game's userdata folder is found in Steam's `userdata` folder or in `~/Librar
 - **Line finances** (mod revision 23) — each line's balance over the last financial year in the Lines table, and in its
   card the income / running costs / balance per financial year over the whole game (the game itself shows 5 periods). Amounts
   in the game's colours, blue and salmon. Table columns can be reordered by dragging their header.
+- **Details** — on the Vehicles, Lines, Towns, Industries and Stations tabs the detail floats over the full-width
+  table (open lock) or is pinned beside it (closed lock); resizable, saved in the layout. Row buttons (camera,
+  select, follow) sit under the name, or beside it (Settings). Browser Back / Forward step through tabs and selections.
+- **Columns** — the gear in a table's first header shows or hides its columns and changes their order (or drag a
+  header); kept per table and in the layout presets.
 - **Layouts** — the arrangement of every tab plus the display sizes, as presets: *Default*, *Vertical screen* (for a
   portrait monitor) and your own; *Personal 1* always follows what you arrange. Copy a layout to the clipboard to share
   it, paste one you were given.
@@ -218,6 +226,8 @@ The game's userdata folder is found in Steam's `userdata` folder or in `~/Librar
 - **Top bar** — the name of the savegame you are playing, found in the game's save folder (needs Python 3.14, as
   bundled in the Windows release, or the `zstd` program; nothing is shown when no save matches).
 - **Settings ▸ General ▸ Appearance** — Dark (default), Light or Auto (follows the system). The map keeps its colours.
+- **Update check** — a bar says when a newer companion is on GitHub (asked at most every 6 hours, nothing downloaded;
+  can be turned off in Settings ▸ General).
 - Languages: English, French, German, Brazilian Portuguese, Russian, partial Chinese — follows the game language automatically. Units follow the game's Distance and Speed Units option (metric or imperial: mph, mi, ft); weights stay in tonnes, as in the game.
 
 ## Configuration

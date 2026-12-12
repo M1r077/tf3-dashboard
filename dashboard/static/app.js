@@ -42,7 +42,7 @@
   // sizes (px): icons, text, table row padding, gap between cards, card corner radius, default chart height, gauge bar
   // height, map marker base size (marker was tied to the icon size before 0.7.2: a missing value falls back to it)
   // smooth: vehicles glide along their line between two samples (costs a few ms per frame in the browser; off by default)
-  const DEFAULTS = { ico: 28, fs: 14, rowpad: 6, gap: 14, radius: 10, charth: 200, barh: 10, marker: null, refresh: 3, history: 400, balYears: 5, finance: true, keys: true, clock: false, smooth: false, defaultTab: "overview", range: "1gy", theme: "dark" };
+  const DEFAULTS = { ico: 28, fs: 14, rowpad: 6, gap: 14, radius: 10, charth: 200, barh: 10, marker: null, refresh: 3, history: 400, balYears: 5, finance: true, keys: true, clock: false, smooth: false, updateCheck: true, rowActs: "under", defaultTab: "overview", range: "1gy", theme: "dark" };
   const SIZE_KEYS = ["ico", "fs", "rowpad", "gap", "radius", "charth", "barh", "marker"];
   // one range per question: since the game was set running, the last month played, this year, the trend, everything
   const RANGES = ["run", "1gm", "1gy", "5gy", "all"];
@@ -70,13 +70,14 @@
     root.setProperty("--isz", settings.ico + "px"); root.setProperty("--fs", settings.fs + "px"); root.setProperty("--rowpad", settings.rowpad + "px");
     root.setProperty("--gap", settings.gap + "px"); root.setProperty("--radius", settings.radius + "px"); root.setProperty("--charth", settings.charth + "px"); root.setProperty("--barh", settings.barh + "px");
     document.body.classList.toggle("hide-finance", !settings.finance);
+    document.body.classList.toggle("rowacts-beside", settings.rowActs === "beside");
     if (typeof drawMap === "function" && $("#map") && state.tab === "map") drawMap($("#map"));  // canvas markers follow the marker size
     $$("#settings input[data-range]").forEach(r => { r.value = settings[r.dataset.range]; const v = r.nextElementSibling; if (v) v.textContent = settings[r.dataset.range] + " px"; });
     $("#set-refresh").value = settings.refresh; $("#set-refresh-val").textContent = t("seconds_unit", { n: settings.refresh });
     $("#set-history").value = settings.history; $("#set-history-val").textContent = t("samples_unit", { n: settings.history });
     $("#set-bal-years").value = settings.balYears; $("#set-bal-years-val").textContent = t("years_unit", { n: settings.balYears });
     if (new URLSearchParams(location.search).get("smooth")) settings.smooth = true;  // ?smooth=1: shortcut for tests and links
-    $("#set-finance").checked = settings.finance; $("#set-keys").checked = settings.keys; $("#set-clock").checked = settings.clock; $("#set-smooth").checked = !!settings.smooth; $("#set-default-tab").value = settings.defaultTab;
+    $("#set-finance").checked = settings.finance; $("#set-keys").checked = settings.keys; $("#set-clock").checked = settings.clock; $("#set-smooth").checked = !!settings.smooth; $("#set-rowacts").value = settings.rowActs || "under"; $("#set-update").checked = settings.updateCheck !== false; $("#set-default-tab").value = settings.defaultTab;
     if (typeof motionKick === "function") motionKick();
     const urlRange = new URLSearchParams(location.search).get("range"); if (urlRange) settings.range = RANGE_ALIASES[urlRange] || urlRange;  // ?range= for screenshots / links
     settings.range = RANGE_ALIASES[settings.range] || settings.range;
@@ -104,6 +105,20 @@
   $("#set-keys").addEventListener("change", e => { settings.keys = e.target.checked; applySettings(); });
   $("#set-clock").addEventListener("change", e => { settings.clock = e.target.checked; applySettings(); refresh(true); });
   $("#set-smooth").addEventListener("change", e => { settings.smooth = e.target.checked; applySettings(); });
+  $("#set-update").addEventListener("change", e => { settings.updateCheck = e.target.checked; applySettings(); checkUpdate(); });
+  $("#set-rowacts").addEventListener("change", e => { settings.rowActs = e.target.value; applySettings(); });
+  // New companion release on GitHub: a bar with a link, nothing is downloaded. "Hide" skips that version only.
+  async function checkUpdate() {
+    const bar = $("#update-bar");
+    if (settings.updateCheck === false) { bar.style.display = "none"; return; }
+    let d; try { d = await api("/api/update"); } catch (e) { return; }
+    if (!d || !d.newer || localStorage.getItem("tf3.updateHidden") === d.latest) { bar.style.display = "none"; return; }
+    $("#update-text").textContent = t("update_text", { v: d.latest, cur: d.version });
+    $("#update-link").href = d.url;
+    $("#update-hide").onclick = () => { localStorage.setItem("tf3.updateHidden", d.latest); bar.style.display = "none"; };
+    bar.style.display = "";
+  }
+  checkUpdate();
   $$("#set-theme button").forEach(b => b.addEventListener("click", () => { settings.theme = b.dataset.theme; applySettings(); }));
   $("#set-default-tab").addEventListener("change", e => { settings.defaultTab = e.target.value; applySettings(); });
   $("#set-reset").addEventListener("click", () => { Object.assign(settings, DEFAULTS); localStorage.removeItem("tf3.lang"); setLang(pickLang(), false); applySettings(); refresh(true); });
@@ -150,7 +165,7 @@
     if (!presetSync) return;
     let p = presets.items.find(x => x.id === presets.current);
     if (!p) { p = presets.items.find(x => x.id === "p1"); presets.current = "p1"; }
-    Object.assign(p, Layout.exportState(), { sizes: sizesNow() });
+    Object.assign(p, Layout.exportState(), { sizes: sizesNow(), cols: colsExport() });
     savePresets(); renderPresets();
   }
   function presetRecordSoon() { if (!presetSync) return; clearTimeout(presetTimer); presetTimer = setTimeout(presetRecord, 300); }
@@ -162,6 +177,8 @@
     // newer size keys: those keep their current value
     if (b) { SIZE_KEYS.forEach(k => { settings[k] = DEFAULTS[k]; }); settings.marker = DEFAULTS.ico; }
     if (p.sizes) SIZE_KEYS.forEach(k => { if (p.sizes[k] != null) settings[k] = p.sizes[k]; });
+    // table columns (order, hidden, widths): a built-in starts from the defaults; an older preset without them keeps the current ones
+    if (b) colsImport(null); else if (p.cols) colsImport(p.cols);
     applySettings(); Charts.resizeAll();
     presets.current = id; savePresets(); renderPresets();
     // the layout events of the import are debounced: let them pass before recording again
@@ -188,7 +205,7 @@
   }
   async function presetCopy() {
     const cur = BUILTIN.find(x => x.id === presets.current) ? Object.assign({}, Layout.exportState(), { sizes: sizesNow(), name: t("preset_" + presets.current) }) : presets.items.find(x => x.id === presets.current);
-    const text = JSON.stringify({ tag: PRESET_TAG, name: cur.name, layout: cur.layout, pinned: cur.pinned, sizes: cur.sizes });
+    const text = JSON.stringify({ tag: PRESET_TAG, name: cur.name, layout: cur.layout, pinned: cur.pinned, drawer: cur.drawer, sizes: cur.sizes });
     try { await navigator.clipboard.writeText(text); flashPresets(t("preset_copied")); }
     catch (e) { await modal.prompt(t("preset_copy_manual"), { title: t("preset_copy"), value: text, multiline: true, ok: "OK" }); }
   }
@@ -201,7 +218,7 @@
     // a pasted layout keeps its name unless one is already taken (two players' "Personal 1"): then it is numbered
     let name = String(s.name || t("preset_personal", { n: presets.items.length + 1 })).slice(0, 40);
     if (presets.items.some(x => x.name === name)) { let k = 2; while (presets.items.some(x => x.name === `${name} (${k})`)) k++; name = `${name} (${k})`; }
-    const p = { id: "p" + Date.now().toString(36), name, layout: s.layout, pinned: s.pinned || [], sizes: s.sizes };
+    const p = { id: "p" + Date.now().toString(36), name, layout: s.layout, pinned: s.pinned || [], drawer: s.drawer, sizes: s.sizes };
     presets.items.push(p); savePresets(); presetApply(p.id);
   }
   function flashPresets(msg) { $$(".presets .pmsg").forEach(el => { el.textContent = msg; el.classList.add("on"); setTimeout(() => el.classList.remove("on"), 1800); }); }
@@ -574,12 +591,27 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     tabIntoView();
     $$(".tab").forEach(tb => tb.classList.toggle("active", tb.id === "tab-" + name));
     state.tab = name;
-    if (push) { const u = new URL(location.href); u.searchParams.set("tab", name); history.replaceState(null, "", u); }
+    if (push) pushNav();
     if (name === "mechanics") renderWiki();  // at once, not after the refresh: the wiki does not need the companion server up
     refresh(true);
   }
   $$("#tabs button").forEach(b => b.addEventListener("click", () => showTab(b.dataset.tab)));
   const tabFromUrl = () => new URLSearchParams(location.search).get("tab") || location.hash.slice(1);
+  // Browser history: each tab change or row selection adds a step (?tab=lines&line=<id>), so Back/Forward return to it
+  const NAV_SEL = { lines: ["line", "selLine"], vehicles: ["veh", "selVeh"], towns: ["town", "selTown"], industries: ["ind", "selInd"], stations: ["st", "selSt"] };
+  function pushNav() {
+    const u = new URL(location.href); u.hash = "";
+    u.searchParams.set("tab", state.tab);
+    Object.values(NAV_SEL).forEach(([k]) => u.searchParams.delete(k));
+    const s = NAV_SEL[state.tab]; if (s && state[s[1]]) u.searchParams.set(s[0], state[s[1]]);
+    if (u.href !== location.href) history.pushState(null, "", u);
+  }
+  window.addEventListener("popstate", () => {
+    const q = new URLSearchParams(location.search);
+    Object.values(NAV_SEL).forEach(([k, f]) => { const v = +q.get(k); if (v) state[f] = v; });
+    const name = tabFromUrl() || settings.defaultTab;
+    if (name && RENDER[name]) showTab(name, false);
+  });
 
   // ------------------------------------------------------------ Mechanics tab (TF3 Mechanics, public fan wiki on GitHub Pages)
   // The site sends no X-Frame-Options / frame-ancestors, so it can be framed. The iframe is created on the first visit
@@ -625,6 +657,41 @@ const rgbLit = (r, g, b, minY = 0.42) => {
   const colOrder = (tableId) => { try { return (JSON.parse(localStorage.getItem(COLO_KEY) || "{}")[tableId]) || null; } catch (e) { return null; } };
   const saveColOrder = (tableId, order) => { let all = {}; try { all = JSON.parse(localStorage.getItem(COLO_KEY) || "{}"); } catch (e) { /* ignore */ } if (order) all[tableId] = order; else delete all[tableId]; localStorage.setItem(COLO_KEY, JSON.stringify(all)); };
   const movable = (c) => !c.sticky && c.key !== "act";
+  // columns hidden with the gear of a table (per table, in this browser and in the active layout preset); the pinned
+  // columns (the name) cannot be hidden
+  const COLH_KEY = "tf3.colhide";
+  const colHidden = (tableId) => { try { return new Set((JSON.parse(localStorage.getItem(COLH_KEY) || "{}")[tableId]) || []); } catch (e) { return new Set(); } };
+  const saveColHidden = (tableId, set) => { let all = {}; try { all = JSON.parse(localStorage.getItem(COLH_KEY) || "{}"); } catch (e) { /* ignore */ } if (set.size) all[tableId] = [...set]; else delete all[tableId]; localStorage.setItem(COLH_KEY, JSON.stringify(all)); };
+  const COL_KEYS = { order: COLO_KEY, hide: COLH_KEY, w: COLW_KEY };
+  const colsExport = () => { const o = {}; for (const [k, s] of Object.entries(COL_KEYS)) { try { o[k] = JSON.parse(localStorage.getItem(s) || "{}"); } catch (e) { o[k] = {}; } } return o; };
+  const colsImport = (o) => { for (const [k, s] of Object.entries(COL_KEYS)) localStorage.setItem(s, JSON.stringify((o && o[k]) || {})); };
+  function openColPicker(table, cols, redraw) {
+    const key = table.id, all = cols.filter(movable), hidden = colHidden(key);
+    let order = all.map(c => c.key);
+    let dlg = $("#col-picker");
+    if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "col-picker"; document.body.appendChild(dlg); }
+    const label = (c) => c.label || c.title || c.key;
+    const save = () => { saveColOrder(key, order); saveColHidden(key, hidden); redraw(); presetRecordSoon(); };
+    const render = () => {
+      const byKey = new Map(all.map(c => [c.key, c]));
+      dlg.innerHTML = `<div class="cp-head"><b>${t("col_pick")}</b><button class="btn iconbtn cp-x" title="${esc(t("drawer_close"))}">${ico("close", "sm")}</button></div>
+        <div class="colp-list">${cols.filter(c => !movable(c)).map(c => `<div class="colp-row fixed"><label><input type="checkbox" checked disabled> ${esc(label(c))}</label></div>`).join("")}
+        ${order.map((k, i) => { const c = byKey.get(k); return `<div class="colp-row" data-k="${esc(k)}"><label title="${esc(c.title || "")}"><input type="checkbox" ${hidden.has(k) ? "" : "checked"}> ${esc(label(c))}</label><span><button class="btn iconbtn colp-up" ${i ? "" : "disabled"} title="${esc(t("col_up"))}">${ico("arrow_up", "sm")}</button><button class="btn iconbtn colp-down" ${i < order.length - 1 ? "" : "disabled"} title="${esc(t("col_down"))}">${ico("arrow_up", "sm flip")}</button></span></div>`; }).join("")}</div>
+        <div class="cp-foot"><button class="btn colp-reset">${ico("reset", "sm")} ${t("col_reset")}</button></div>`;
+      $$(".colp-row[data-k]", dlg).forEach(r => {
+        const k = r.dataset.k, i = order.indexOf(k);
+        $("input", r).addEventListener("change", e => { if (e.target.checked) hidden.delete(k); else hidden.add(k); save(); });
+        const mv = (d) => { order.splice(i, 1); order.splice(i + d, 0, k); save(); render(); };
+        $(".colp-up", r).addEventListener("click", () => mv(-1));
+        $(".colp-down", r).addEventListener("click", () => mv(1));
+      });
+      $(".colp-reset", dlg).addEventListener("click", () => { hidden.clear(); order = (table._baseOrder || order).slice(); saveColOrder(key, null); saveColHidden(key, hidden); redraw(); presetRecordSoon(); render(); });
+      $(".cp-x", dlg).addEventListener("click", () => dlg.close());
+    };
+    render();
+    dlg.onclick = (e) => { if (e.target === dlg) dlg.close(); };
+    dlg.showModal();
+  }
   function orderCols(tableId, cols) {
     const saved = colOrder(tableId); if (!saved) return cols;
     const rank = new Map(saved.map((k, i) => [k, i]));
@@ -637,8 +704,18 @@ const rgbLit = (r, g, b, minY = 0.42) => {
   }
   function renderTable(table, cols, rows, opts = {}) {
     const key = table.id;
+    // the row buttons (camera, select, follow, manage: the "act" column) sit in the first column, under the name (or
+    // beside it, setting rowActs): always in view, the table scrolls or a drawer covers its right side
+    const actCol = cols.find(c => c.key === "act");
+    if (actCol && cols[0] !== actCol) {
+      const first = cols[0], inner = first.render;
+      cols = [Object.assign({}, first, { render: (r) => `<div class="namecell">${inner ? inner(r) : esc(r[first.key] ?? "")}<div class="rowacts">${actCol.render(r)}</div></div>` }), ...cols.slice(1).filter(c => c !== actCol)];
+    }
     const baseCols = cols;
+    table._baseOrder = cols.filter(movable).map(c => c.key);
     cols = orderCols(key, cols);
+    const allCols = cols, hiddenCols = colHidden(key);
+    cols = cols.filter(c => !movable(c) || !hiddenCols.has(c.key));
     const sort = state.sort[key] || { col: opts.defaultSort || cols[0].key, asc: opts.defaultAsc ?? true };
     state.sort[key] = sort;
     const col = cols.find(c => c.key === sort.col) || cols[0];
@@ -653,7 +730,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     const cls = (c, i) => `${c.num ? "num" : ""} ${c.gauge ? "gauge" : ""} ${c.noicon ? "noicon" : ""} ${c.key === "act" ? "act" : ""} ${c.sticky ? "stick" : ""} ${i === lastStick ? "stick-last" : ""}`;
     // column widths chosen by the user (drag the right edge of a header), per table, in this browser
     const widths = colWidths(key);
-    const thead = `<thead><tr>${cols.map((c, i) => `<th class="${cls(c, i)} ${c.key === sort.col ? "sorted " + (sort.asc ? "asc" : "") : ""}" data-key="${c.key}"${movable(c) ? ' draggable="true"' : ""} title="${esc((c.title ? c.title + "\n" : "") + (movable(c) ? t("col_drag_hint") : ""))}"${widths[c.key] ? ` style="width:${widths[c.key]}px;min-width:${widths[c.key]}px;max-width:${widths[c.key]}px"` : ""}><span class="thl">${c.icon ? ico(c.icon, "sm") : ""}${esc(c.label)}</span>${c.key === "act" ? "" : '<span class="colgrip"></span>'}</th>`).join("")}</tr></thead>`;
+    const thead = `<thead><tr>${cols.map((c, i) => `<th class="${cls(c, i)} ${c.key === sort.col ? "sorted " + (sort.asc ? "asc" : "") : ""}" data-key="${c.key}"${movable(c) ? ' draggable="true"' : ""} title="${esc((c.title ? c.title + "\n" : "") + (movable(c) ? t("col_drag_hint") : ""))}"${widths[c.key] ? ` style="width:${widths[c.key]}px;min-width:${widths[c.key]}px;max-width:${widths[c.key]}px"` : ""}><span class="thl">${i === 0 ? `<button class="btn iconbtn colgear${hiddenCols.size ? " on" : ""}" title="${esc(t("col_pick"))}">${ico("settings", "sm")}</button>` : ""}${c.icon ? ico(c.icon, "sm") : ""}${esc(c.label)}</span>${c.key === "act" ? "" : '<span class="colgrip"></span>'}</th>`).join("")}</tr></thead>`;
     const tbody = `<tbody>${sorted.map(r => `<tr class="${opts.rowClass ? opts.rowClass(r) : ""} ${opts.onRow ? "clickable" : ""}" data-id="${opts.id ? r[opts.id] : ""}">${cols.map((c, i) => `<td class="${cls(c, i)} ${c.wrap ? "wrap" : ""}">${c.render ? c.render(r) : esc(r[c.key])}</td>`).join("")}</tr>`).join("")}</tbody>`;
     table.innerHTML = thead + tbody;
     // in a table card the title is sticky at 0 and the column headers stick right under it: tell CSS how tall the
@@ -676,8 +753,10 @@ const rgbLit = (r, g, b, minY = 0.42) => {
         left += th.getBoundingClientRect().width;
       }
     });
+    const gear = $(".colgear", table);
+    if (gear) gear.addEventListener("click", (e) => { e.stopPropagation(); openColPicker(table, allCols, () => renderTable(table, baseCols, rows, opts)); });
     $$("th", table).forEach(th => th.addEventListener("click", (e) => {
-      if (e.target.classList.contains("colgrip") || table._resizing) return;
+      if (e.target.classList.contains("colgrip") || e.target.closest(".colgear") || table._resizing) return;
       const k = th.dataset.key; if (sort.col === k) sort.asc = !sort.asc; else { sort.col = k; sort.asc = !(cols.find(c => c.key === k)?.num); }
       renderTable(table, baseCols, rows, opts);
     }));
@@ -867,6 +946,13 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     const sync = (d.synced_dirs || []).length ? `<p class="setup-warn">${t("setup_sync_warning", { ...P, dir: mono(d.synced_dirs[0]) })}</p>` : "";
     $("#setup-body").innerHTML = sync + `<ol class="steps">${steps.join("")}</ol><p class="muted small">${t("setup_footer", { v: esc(d.version || "") })}</p>`;
   }
+  // vehicle age as the game's line window: years and months, tooltip "x % of lifetime (y remaining)" or "lifetime reached"
+  function vehAge(v) {
+    if (v.age == null) return "-";
+    const Y = 365 * 4 * 1000, ym = ms => { const m = Math.max(0, Math.floor(ms / (Y / 12))); return m >= 12 ? `${t("sim_years", { n: Math.floor(m / 12) })}${m % 12 ? " " + t("sim_months", { n: m % 12 }) : ""}` : t("sim_months", { n: m }); };
+    const tip = v.lifespan ? (v.age < v.lifespan ? t("age_tip", { p: Math.floor(100 * v.age / v.lifespan), r: ym(v.lifespan - v.age) }) : t("age_reached")) : "";
+    return `<span class="${v.lifespan && v.age >= v.lifespan ? "mneg" : ""}" title="${esc(tip)}">${ym(v.age)}</span>`;
+  }
   function fmtDur(s) { if (s == null) return "–"; if (s < 90) return t("dur_s", { n: Math.round(s) }); if (s < 5400) return t("dur_m", { n: Math.round(s / 60) }); return t("dur_h", { n: Math.round(s / 360) / 10 }); }
 
   // ------------------------------------------------------------ overview = operations
@@ -922,6 +1008,15 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     const load = lines.map(l => { const c = l.capacities.reduce((a, x) => ({ u: a.u + (x.used || 0), c: a.c + (x.capacity || 0) }), { u: 0, c: 0 }); return { l, p: c.c ? 100 * c.u / c.c : 0, u: c.u, c: c.c }; }).filter(x => x.c > 0).sort((a, b) => b.p - a.p).slice(0, 10);
     // a line above 90 % is short of vehicles (people left on the platform), not a success: red; 80-90 orange
     Charts.hbars($("#chart-lines-load"), load.map(x => ({ id: x.l.line_id, label: x.l.name, value: x.p, max: 100, color: x.p > 90 ? "#f85149" : x.p > 80 ? "#e8b04b" : x.p < 25 ? "#8b98a8" : "#3fb950", text: `${Math.round(x.p)} % (${Math.round(x.u)}/${Math.round(x.c)})` })), toLine);
+    // the other end: lines running mostly empty (too many vehicles, or a weak route); grey below 25 % as above
+    const empty = lines.map(l => { const c = l.capacities.reduce((a, x) => ({ u: a.u + (x.used || 0), c: a.c + (x.capacity || 0) }), { u: 0, c: 0 }); return { l, p: c.c ? 100 * c.u / c.c : 0, u: c.u, c: c.c }; }).filter(x => x.c > 0).sort((a, b) => a.p - b.p).slice(0, 10);
+    Charts.hbars($("#chart-lines-empty"), empty.map(x => ({ id: x.l.line_id, label: x.l.name, value: x.p, max: 100, color: x.p < 25 ? "#8b98a8" : "#3fb950", text: `${Math.round(x.p)} % (${Math.round(x.u)}/${Math.round(x.c)})` })), toLine);
+    // balance: the average over settings.balYears full years (Lines tab column), else the current year's
+    const bal = lines.map(l => ({ l, v: l.avg_balance ?? l.balance_year })).filter(x => x.v != null);
+    const balMax = Math.max(1, ...bal.map(x => Math.abs(x.v)));
+    const balBars = (arr) => arr.map(x => ({ id: x.l.line_id, label: x.l.name, value: Math.abs(x.v), max: balMax, color: x.v < 0 ? "#f85149" : "#3fb950", text: money(x.v) }));
+    Charts.hbars($("#chart-lines-best"), balBars(bal.slice().sort((a, b) => b.v - a.v).slice(0, 10)), toLine);
+    Charts.hbars($("#chart-lines-worst"), balBars(bal.slice().sort((a, b) => a.v - b.v).slice(0, 10)), toLine);
     // busiest stations: waiting items against the station's capacity (platforms + pool), the Stations table's thresholds
     const busy = (sd.stations || []).map(st => { const c = (st.terminal_capacity || 0) + (st.pool_capacity || 0); return { st, c, p: c ? 100 * (st.used || 0) / c : 0 }; }).filter(x => x.c > 0).sort((a, b) => b.p - a.p).slice(0, 10);
     // cards pinned here from another tab (Layout.pin): render that tab's data too, it fills them in place
@@ -970,7 +1065,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
         ? (a.industry_id != null && a.is_warehouse ? entBtns(a.industry_id)
           : a.industry_id != null ? `<span class="entbtns">${entBtns(a.industry_id)}<button class="btn iconbtn goto" data-ind="${esc(a.entity_name)}" title="${esc(t("tab_industries"))}">${ico("industry", "sm")}</button></span>` : "")
         : a.entity_id != null ? entBtns(a.entity_id) : "";
-      return `<div class="alert"><div class="sev ${sev}"></div><div style="color:${sev === "bad" ? "var(--bad)" : sev === "warn" ? "var(--warn)" : "var(--info)"}">${ico(ALERT_ICON[a.kind] || "alert")}</div><div><div class="what">${esc(alertLabel(a.kind))}${extra ? " — " + esc(extra) : ""}</div><div class="who">${esc(who)}</div></div><div class="age">${a.seen > 1 ? t("seen_n", { n: a.seen }) : t("new")}${a.since ? "<br>" + t("since", { ago: ago(a.since) }) : ""}</div>${focus}</div>`;
+      return `<div class="alert"><div class="sev ${sev}"></div><div style="color:${sev === "bad" ? "var(--bad)" : sev === "warn" ? "var(--warn)" : "var(--info)"}">${ico(ALERT_ICON[a.kind] || "alert")}</div><div><div class="what">${esc(alertLabel(a.kind))}${extra ? " — " + esc(extra) : ""}</div><div class="who">${esc(who)}</div>${focus ? `<div class="rowacts">${focus}</div>` : ""}</div><div class="age">${a.seen > 1 ? t("seen_n", { n: a.seen }) : t("new")}${a.since ? "<br>" + t("since", { ago: ago(a.since) }) : ""}</div></div>`;
     }).join("");
     bindActions(el);
     $$("button.goto[data-ind]", el).forEach(b => b.addEventListener("click", e => { e.stopPropagation(); $("#ind-filter").value = b.dataset.ind; showTab("industries"); }));
@@ -985,10 +1080,10 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     const q = $("#veh-filter").value.toLowerCase(), worn = $("#veh-worn").checked, prob = $("#veh-problem").checked;
     const drill = state.vehDrill, dEl = $("#veh-drill");
     if (dEl) {
-      dEl.innerHTML = drill ? `<button class="tbtn active" title="${esc(t("drill_clear"))}" style="--c:${CARRIER_COLOR[drill.carrier] || "#888"}">${ico(ICON_BY_CARRIER[drill.carrier] || "veh_car", "sm")}<small>${CA(drill.carrier)}${drill.kind === "all" ? "" : " · " + (drill.kind === "stuck" ? t("th_idle") : ST(drill.kind))}</small>${ico("close", "sm")}</button>` : "";
-      const b = $("button", dEl); if (b) b.addEventListener("click", () => { state.vehDrill = null; renderVehicles(); });
+      dEl.innerHTML = (state.vehModel ? `<button class="tbtn active stockclr" title="${esc(t("drill_clear"))}"><small>${esc((state.cache.models?.models || []).find(m => m.key === state.vehModel)?.name || state.vehModel)}</small>${ico("close", "sm")}</button>` : "") + (drill ? `<button class="tbtn active" title="${esc(t("drill_clear"))}" style="--c:${CARRIER_COLOR[drill.carrier] || "#888"}">${ico(ICON_BY_CARRIER[drill.carrier] || "veh_car", "sm")}<small>${CA(drill.carrier)}${drill.kind === "all" ? "" : " · " + (drill.kind === "stuck" ? t("th_idle") : ST(drill.kind))}</small>${ico("close", "sm")}</button>` : "");
+      $$("button", dEl).forEach(b => b.addEventListener("click", () => { if (b.classList.contains("stockclr")) state.vehModel = null; else state.vehDrill = null; renderVehicles(); }));
     }
-    const rows = veh.filter(v => (!drill || drillMatch(v, drill)) && (!q || [v.name, v.line_name, v.town_name, v.model, ...(v.capacities || []).map(c => cargoName(c.cargo))].join(" ").toLowerCase().includes(q)) && (!state.vehTypes.size || state.vehTypes.has(vehType(v))) && (!state.vehStates.size || state.vehStates.has(v.state)) && (!worn || (v.maintenance != null && v.maintenance < 0.5)) && (!prob || v.no_path || v.user_stopped || noLine(v) || v.days_in_depot > 2));
+    const rows = veh.filter(v => (!drill || drillMatch(v, drill)) && (!state.vehModel || (v.parts || "").split(",").some(p => p.replace(/^-/, "") === state.vehModel)) && (!q || [v.name, v.line_name, v.town_name, v.model, ...(v.capacities || []).map(c => cargoName(c.cargo))].join(" ").toLowerCase().includes(q)) && (!state.vehTypes.size || state.vehTypes.has(vehType(v))) && (!state.vehStates.size || state.vehStates.has(v.state)) && (!worn || (v.maintenance != null && v.maintenance < 0.5)) && (!prob || v.no_path || v.user_stopped || noLine(v) || v.days_in_depot > 2));
     $("#veh-count").textContent = `${rows.length} / ${veh.length}`;
     const cols = [
       { key: "name", label: t("th_vehicle"), render: v => `${esc(v.name)}${v.model ? `<br><small>${esc(v.model)}</small>` : ""}` },
@@ -1003,13 +1098,47 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       { key: "maintenance", label: t("th_cond_short"), gauge: true, num: true, render: v => v.maintenance == null ? "–" : condIcon(v.maintenance) + bar(v.maintenance, 1, maintCls(v.maintenance)) },
       // days standing: in the depot (red after 3: a vehicle forgotten there) or loading at a stop (normal, waiting for a full load)
       { key: "idle", label: t("th_idle_short"), title: t("th_idle_tip"), num: true, render: v => [v.days_in_depot ? `<span class="${v.days_in_depot > 3 ? "neg" : ""}" title="${esc(t("det_days_depot"))}">${icoState("IN_DEPOT", "sm inline")}${t("days_short", { n: v.days_in_depot })}</span>` : "", v.days_at_terminal ? `<span class="muted" title="${esc(t("det_days_terminal"))}">${icoState("AT_TERMINAL", "sm inline")}${t("days_short", { n: v.days_at_terminal })}</span>` : ""].filter(Boolean).join(" ") || "–", sortValue: v => (v.days_in_depot || 0) * 1000 + (v.days_at_terminal || 0) },
+      { key: "age", label: t("th_age"), num: true, render: vehAge },
       { key: "running_cost", label: t("th_cost_year"), num: true, render: v => money(v.running_cost) },
       { key: "value", label: t("th_value"), num: true, render: v => money(v.value) },
       { key: "town_name", label: t("th_near"), render: v => esc(v.town_name || "–") },
       { key: "act", label: "", render: v => entBtns(v.vehicle_id, { follow: true }) },
     ];
-    renderTable($("#veh-table"), cols, rows, { total: veh.length, empty: { icon: "vehicles", text: t("empty_vehicles"), hint: t("empty_vehicles_hint") }, id: "vehicle_id", defaultSort: "name", onRow: (id, tr) => { state.selVeh = +id; $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderVehicleDetail(+id); }, rowClass: v => (v.vehicle_id === state.selVeh ? "sel" : "") });
+    renderTable($("#veh-table"), cols, rows, { total: veh.length, empty: { icon: "vehicles", text: t("empty_vehicles"), hint: t("empty_vehicles_hint") }, id: "vehicle_id", defaultSort: "name", onRow: (id, tr) => { state.selVeh = +id; pushNav(); $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderVehicleDetail(+id); }, rowClass: v => (v.vehicle_id === state.selVeh ? "sel" : "") });
     if (state.selVeh) renderVehicleDetail(state.selVeh);
+    renderStock(veh);
+  }
+
+  // Rolling stock: every part of every consist (vehicle.parts) counted per model, joined to the model catalogue for
+  // its cargo and availability. Age = the oldest consist holding the model (the game keeps one purchase time per
+  // consist). A click filters the vehicle table to the consists holding that model.
+  async function renderStock(veh) {
+    const el = $("#stock-table"); if (!el) return;
+    const now = Date.now();
+    if (!state.cache.models || now - state.cache.modelsAt > 60000) { state.cache.models = await api("/api/models"); state.cache.modelsAt = now; }
+    const cat = state.cache.models, byKey = new Map((cat.models || []).map(m => [m.key, m])), year = cat.year;
+    const ctype = new Map((cat.cargo_types || []).map(c => [String(c.cargo_id), { cargo: c.name, cargo_key: c.key }]));
+    const g = new Map();
+    veh.forEach(v => {
+      const seen = new Set();
+      (v.parts || "").split(",").filter(Boolean).forEach(p => {
+        const k = p.replace(/^-/, ""); let r = g.get(k);
+        if (!r) { const m = byKey.get(k) || {}; r = { key: k, model_key: k, model: m.name || k, carrier: m.carrier || v.carrier, category: m.category || "", year_to: m.year_to, caps: m.capacities || {}, n: 0, consists: 0, age: null, lifespan: m.lifespan != null ? m.lifespan * 1000 : null }; g.set(k, r); }
+        r.n++;
+        if (!seen.has(k)) { seen.add(k); r.consists++; if (v.age != null && (r.age == null || v.age > r.age)) r.age = v.age; }
+      });
+    });
+    const rows = [...g.values()];
+    const cols = [
+      { key: "model", label: t("th_model"), render: r => `<span class="vehicon">${modelImg(r)}</span> ${esc(r.model)}${r.category ? `<br><small>${esc(r.category)}</small>` : ""}`, sticky: true },
+      { key: "n", label: t("th_count"), num: true },
+      { key: "consists", label: t("th_consists"), num: true },
+      { key: "cargo", label: t("th_cargo"), sortValue: r => Object.keys(r.caps).length, render: r => Object.entries(r.caps).map(([id, c]) => `${cargoIcon(ctype.get(id) || id)}${c}`).join(" ") },
+      { key: "year_to", label: t("th_available_to"), num: true, sortValue: r => r.year_to ?? 99999, render: r => r.year_to == null ? "-" : `<span class="${year != null && r.year_to < year ? "mneg" : ""}" title="${esc(year != null && r.year_to < year ? t("stock_out_tip") : "")}">${r.year_to}</span>` },
+      { key: "age", label: t("th_oldest"), num: true, render: r => vehAge(r) },
+    ];
+    renderTable(el, cols, rows, { id: "key", defaultSort: "n", defaultAsc: false, empty: { icon: "vehicles", text: t("empty_vehicles") },
+      onRow: (id) => { state.vehModel = state.vehModel === id ? null : id; renderVehicles(); }, rowClass: r => (r.key === state.vehModel ? "sel" : "") });
   }
 
   async function renderVehicleDetail(id) {
@@ -1140,7 +1269,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       { key: "quality", label: t("th_unhappy"), render: l => { const q = []; if (carriesPax(l) && l.pax_total) q.push(ico("passengers", "sm") + barQuality(l.pax_bad, l.pax_total)); if (carriesCargo(l) && l.cargo_total) q.push(ico("cargo", "sm") + barQuality(l.cargo_bad, l.cargo_total)); return q.length ? `<span class="qstack">${q.map(r => `<span>${r}</span>`).join("")}</span>` : NA; }, sortValue: l => Math.max(l.pax_total ? l.pax_bad / l.pax_total : -1, l.cargo_total ? l.cargo_bad / l.cargo_total : -1) },
       { key: "act", label: "", render: l => entBtns(l.line_id, { line: true }) },
     ];
-    renderTable($("#lines-table"), cols, rows, { total: lines.length, empty: { icon: "line", text: t("empty_lines"), hint: t("empty_lines_hint") }, id: "line_id", defaultSort: "name", onRow: (id, tr) => { state.selLine = +id; $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderLineDetail(+id); }, rowClass: l => (l.line_id === state.selLine ? "sel" : "") });
+    renderTable($("#lines-table"), cols, rows, { total: lines.length, empty: { icon: "line", text: t("empty_lines"), hint: t("empty_lines_hint") }, id: "line_id", defaultSort: "name", onRow: (id, tr) => { state.selLine = +id; pushNav(); $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderLineDetail(+id); }, rowClass: l => (l.line_id === state.selLine ? "sel" : "") });
     if (state.selLine) renderLineDetail(state.selLine);
   }
 
@@ -1188,6 +1317,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
         { key: "speed_ms", label: t("th_speed"), num: true, render: v => kmh(v.speed_ms) },
         { key: "carries", label: t("th_carries"), gauge: true, noicon: true, render: v => onBoard(v, "sm"), sortValue: v => Array.isArray(v.cargo) && v.cargo.length ? cargoName(v.cargo[0].cargo) : null },
         { key: "load", label: t("th_load"), gauge: true, num: true, render: v => v.capacity ? bar(v.load || 0, v.capacity, fillCls(pct(v.load || 0, v.capacity)), `${v.load ?? 0}/${v.capacity}`) : int(v.load), sortValue: v => v.capacity ? (v.load || 0) / v.capacity : null },
+        { key: "age", label: t("th_age"), num: true, render: vehAge },
         { key: "maintenance", label: t("th_cond_short"), gauge: true, num: true, render: v => v.maintenance == null ? "–" : condIcon(v.maintenance) + bar(v.maintenance, 1, maintCls(v.maintenance)) },
         { key: "act", label: "", render: v => entBtns(v.vehicle_id, { follow: true }) },
       ];
@@ -1463,14 +1593,20 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     if (!cts.length) return;
     const before = new Set(st.no_load || []);
     const sel = new Set(cts.filter(c => !before.has(c.cargo_id)).map(c => c.cargo_id));
+    // like the game's window (build 40459): passengers and the cargo this stop can load; "Show all cargo types" adds
+    // the others, marked "not available at this stop". Unknown (older mod, detail not read yet) = every cargo type.
+    const ld = Array.isArray(st.loadable) ? new Set(st.loadable) : null;
+    const loadable = c => !ld || c.cargo_id === 0 || ld.has(c.cargo_id);
+    let showAll = false;
     let dlg = $("#cargo-picker");
     if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "cargo-picker"; document.body.appendChild(dlg); }
     const render = () => {
       dlg.innerHTML = `<div class="cp-head"><b>${t("pick_cargo")}</b> <span class="muted">${st.stop_index}. ${esc(st.name || "?")}</span><button class="btn iconbtn cp-x" title="${esc(t("cancel"))}">${ico("close", "sm")}</button></div>
-        <div class="cp-grid">${cts.map(c => `<button class="cp-tile ${sel.has(c.cargo_id) ? "on" : ""}" data-ct="${c.cargo_id}" title="${esc(cargoName(c.name))}">${cargoIcon({ cargo: c.name, cargo_key: c.key }, "lg")}<span>${esc(cargoName(c.name))}</span></button>`).join("")}</div>
-        <div class="cp-foot"><button class="btn cp-all">${t("all")}</button><button class="btn cp-none">${t("none")}</button><span class="muted cp-count">${t("n_selected", { n: sel.size })}</span><button class="btn cp-cancel">${t("cancel")}</button><button class="btn primary cp-ok">${ico("check", "sm")}OK</button></div>`;
+        <div class="cp-grid">${cts.filter(c => showAll || loadable(c) || (before.size && sel.has(c.cargo_id))).map(c => `<button class="cp-tile ${sel.has(c.cargo_id) ? "on" : ""} ${loadable(c) ? "" : "na"}" data-ct="${c.cargo_id}" title="${esc(loadable(c) ? cargoName(c.name) : t("cp_not_available", { name: cargoName(c.name) }))}">${cargoIcon({ cargo: c.name, cargo_key: c.key }, "lg")}<span>${esc(cargoName(c.name))}</span></button>`).join("")}</div>
+        <div class="cp-foot">${ld && cts.some(c => !loadable(c)) ? `<button class="btn cp-more">${t(showAll ? "cp_show_loadable" : "cp_show_all")}</button>` : ""}<button class="btn cp-all">${t("all")}</button><button class="btn cp-none">${t("none")}</button><span class="muted cp-count">${t("n_selected", { n: sel.size })}</span><button class="btn cp-cancel">${t("cancel")}</button><button class="btn primary cp-ok">${ico("check", "sm")}OK</button></div>`;
       $$(".cp-tile", dlg).forEach(b => b.addEventListener("click", () => { const id = +b.dataset.ct; if (sel.has(id)) sel.delete(id); else sel.add(id); b.classList.toggle("on", sel.has(id)); $(".cp-count", dlg).textContent = t("n_selected", { n: sel.size }); }));
       $(".cp-all", dlg).addEventListener("click", () => { cts.forEach(c => sel.add(c.cargo_id)); render(); });
+      const more = $(".cp-more", dlg); if (more) more.addEventListener("click", () => { showAll = !showAll; render(); });
       $(".cp-none", dlg).addEventListener("click", () => { sel.clear(); render(); });
       $(".cp-cancel", dlg).addEventListener("click", () => dlg.close("cancel"));
       $(".cp-x", dlg).addEventListener("click", () => dlg.close("cancel"));
@@ -1514,7 +1650,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     // served = a station in the town where a line calls (the game's "stations" count includes unused ones)
     const q = $("#towns-filter").value.toLowerCase();
     const rows = towns.filter(x => (!q || (x.name || "").toLowerCase().includes(q)) && servedPass("towns", (x.stations_served || 0) > 0));
-    renderTable($("#towns-table"), cols, rows, { total: towns.length, empty: { icon: "town", text: t("empty_towns") }, id: "town_id", defaultSort: "size", defaultAsc: false, onRow: (id, tr) => { state.selTown = +id; $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderTownDetail(+id); }, rowClass: x => (x.town_id === state.selTown ? "sel" : "") });
+    renderTable($("#towns-table"), cols, rows, { total: towns.length, empty: { icon: "town", text: t("empty_towns") }, id: "town_id", defaultSort: "size", defaultAsc: false, onRow: (id, tr) => { state.selTown = +id; pushNav(); $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderTownDetail(+id); }, rowClass: x => (x.town_id === state.selTown ? "sel" : "") });
     if (state.selTown) renderTownDetail(state.selTown);
   }
 
@@ -1577,7 +1713,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       { key: "out", label: t("th_outputs"), icon: "cargo_supplied", render: i => cargoCell(i, "out") },
       { key: "act", label: "", render: i => entBtns(i.industry_id) },
     ];
-    renderTable($("#ind-table"), cols, rows, { total: inds.length, empty: { icon: "industry", text: t("empty_industries") }, id: "industry_id", defaultSort: "name", onRow: (id, tr) => { state.selInd = +id; $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderIndustryDetail(+id); }, rowClass: i => (i.industry_id === state.selInd ? "sel" : "") });
+    renderTable($("#ind-table"), cols, rows, { total: inds.length, empty: { icon: "industry", text: t("empty_industries") }, id: "industry_id", defaultSort: "name", onRow: (id, tr) => { state.selInd = +id; pushNav(); $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderIndustryDetail(+id); }, rowClass: i => (i.industry_id === state.selInd ? "sel" : "") });
     if (state.selInd) renderIndustryDetail(state.selInd);
   }
 
@@ -1679,7 +1815,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       { key: "overflow", label: t("th_overflow"), num: true, render: x => x.overflow ? `<span class="chip bad">${x.overflow}</span>` : "" },  // no overflow: empty cell, not "0"
       { key: "lines", label: t("th_lines"), num: true },
       { key: "act", label: "", render: x => entBtns(x.station_id) },
-    ], stRows, { total: stations.length, empty: { icon: "station", text: t("empty_stations"), hint: t("empty_stations_hint") }, id: "station_id", defaultSort: "used", defaultAsc: false, onRow: (id, tr) => { state.selSt = +id; $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderStationDetail(+id); }, rowClass: x => (x.station_id === state.selSt ? "sel" : "") });
+    ], stRows, { total: stations.length, empty: { icon: "station", text: t("empty_stations"), hint: t("empty_stations_hint") }, id: "station_id", defaultSort: "used", defaultAsc: false, onRow: (id, tr) => { state.selSt = +id; pushNav(); $$("tr", tr.parentElement).forEach(x => x.classList.toggle("sel", x === tr)); renderStationDetail(+id); }, rowClass: x => (x.station_id === state.selSt ? "sel" : "") });
     if (state.selSt) renderStationDetail(state.selSt);
     const DEPOT_ICON = { RAIL: "depot_rail", ROAD: "depot_road", TRAM: "depot_tram", WATER: "depot_water", AIR: "depot_air" };
     renderTable($("#dep-table"), [

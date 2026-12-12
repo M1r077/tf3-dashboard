@@ -194,6 +194,8 @@ class Store:
         ("cargo_type", "key", "TEXT"),
         ("vehicle", "model_key", "TEXT"),
         ("vehicle", "parts", "TEXT"),
+        ("vehicle", "purchase_time", "INTEGER"),  # game time the earliest part was bought (mod rev 34+)
+        ("vehicle", "lifespan", "INTEGER"),  # lifespan of that part, same unit (mod rev 34+)
         ("line", "custom_filters", "INTEGER"),
         ("line", "reservation_priority", "REAL"),
         ("line_stop", "load_mode", "INTEGER"),
@@ -230,7 +232,8 @@ class Store:
         ("station_state", "waiting", "TEXT"),  # JSON [{cargo_type, cargo, total, bad}] what waits at the station (mod rev 15+)
         ("station", "catch", "TEXT"),  # JSON [{entity, stock_list, kind}] stock lists in the station's catchment area (mod rev 16+)
         ("line", "gone", "INTEGER"),  # snapshot in which a line stopped being exported (deleted in game); NULL = alive
-        ("line_stop", "gone", "INTEGER"),  # 1 = the stop's station was bulldozed, the line still lists it (mod rev 17+)
+        ("line_stop", "gone", "INTEGER"),
+        ("line_stop", "loadable", "TEXT"),  # JSON cargo ids the stop can load, as the game's cargo filter window (mod rev 34+, line detail)  # 1 = the stop's station was bulldozed, the line still lists it (mod rev 17+)
         ("station", "gone", "INTEGER"),  # snapshot in which a station stopped being exported (bulldozed); NULL = alive
         ("industry", "gone", "INTEGER"),  # same for an industry (closed and removed from the map)
         ("depot", "gone", "INTEGER"),  # same for a depot
@@ -511,8 +514,10 @@ class Store:
             numbering = [{k: x[k] for k in ("n", "station", "terminal") if k in x} for x in (base or det)]
             terms = _merge_terminals(numbering, json.dumps(det)) if numbering else None
             waiting = [x for x in as_list(st.get("waiting")) if isinstance(x, dict) and x.get("cargo_type") is not None]
-            self.con.execute("UPDATE line_stop SET terminals=?, waiting=? WHERE game_id=? AND line_id=? AND stop_index=?",
+            loadable = st.get("loadable")
+            self.con.execute("UPDATE line_stop SET terminals=?, waiting=?, loadable=COALESCE(?, loadable) WHERE game_id=? AND line_id=? AND stop_index=?",
                              (terms, json.dumps([{"cargo_type": x["cargo_type"], "total": g(x, "total"), "bad": g(x, "bad")} for x in waiting]) if waiting else None,
+                              json.dumps([x for x in as_list(loadable) if isinstance(x, (int, float))]) if loadable is not None else None,
                               gid, lid, int(st["stop_index"])))
             n += 1
         self.con.commit()
@@ -747,17 +752,19 @@ class Store:
             vid = v["id"]
             caps = v.get("capacities")
             self.con.execute(
-                """INSERT INTO vehicle(game_id, vehicle_id, name, carrier, capacity, last_seen, icon_type, model, model_key, parts, capacities, top_speed)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                """INSERT INTO vehicle(game_id, vehicle_id, name, carrier, capacity, last_seen, icon_type, model, model_key, parts, capacities, top_speed, purchase_time, lifespan)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                    ON CONFLICT(game_id, vehicle_id) DO UPDATE SET name=COALESCE(excluded.name, vehicle.name),
                    carrier=COALESCE(excluded.carrier, vehicle.carrier), capacity=COALESCE(excluded.capacity, vehicle.capacity),
                    last_seen=excluded.last_seen,
                    icon_type=COALESCE(excluded.icon_type, vehicle.icon_type), model=COALESCE(excluded.model, vehicle.model),
                    model_key=COALESCE(excluded.model_key, vehicle.model_key), parts=COALESCE(excluded.parts, vehicle.parts),
-                   capacities=COALESCE(excluded.capacities, vehicle.capacities), top_speed=COALESCE(excluded.top_speed, vehicle.top_speed)""",
+                   capacities=COALESCE(excluded.capacities, vehicle.capacities), top_speed=COALESCE(excluded.top_speed, vehicle.top_speed),
+                   purchase_time=COALESCE(excluded.purchase_time, vehicle.purchase_time), lifespan=COALESCE(excluded.lifespan, vehicle.lifespan)""",
                 (gid, vid, v.get("name"), clean_enum(v.get("carrier")), v.get("capacity"), now,
                  clean_enum(v.get("icon_type")), v.get("model"), v.get("model_key"), v.get("parts"),
-                 json.dumps(caps, separators=(",", ":")) if isinstance(caps, dict) and caps else None, v.get("top_speed")),
+                 json.dumps(caps, separators=(",", ":")) if isinstance(caps, dict) and caps else None, v.get("top_speed"),
+                 v.get("purchase_time"), v.get("lifespan")),
             )
             x, y, _z = xyz(v.get("pos"))
             cargo = v.get("cargo")
@@ -1239,7 +1246,7 @@ def read_live(path: Path, retries: int = 5, delay: float = 0.2) -> dict | None:
 # assembles a schema-3-shaped snapshot (everything in one dict) so that Store.ingest did not have to change.
 SLOW_SECTIONS = ("company", "cargo_types", "lines", "stations", "towns", "industries", "depots", "vehicles")
 # static vehicle fields moved to slow_vehicles.lua in schema 4
-VEHICLE_STATIC = ("name", "carrier", "capacity", "icon_type", "model", "model_key", "parts", "running_cost", "value", "top_speed")
+VEHICLE_STATIC = ("name", "carrier", "capacity", "icon_type", "model", "model_key", "parts", "running_cost", "value", "top_speed", "purchase_time", "lifespan")
 
 
 class SlowFiles:

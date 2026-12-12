@@ -43,6 +43,7 @@
     <!-- a new savegame started writing: the map is being built (geography, then the terrain band by band) -->
     <div id="newmap-bar" class="offlinebar newmapbar" style="display:none"><i class="ico sm" data-ico="locate"></i><span id="newmap-text"></span></div>
     <div id="paused-bar" class="offlinebar newmapbar" style="display:none"><i class="ico sm" data-ico="ct_pause"></i><span id="paused-text"></span><button class="btn sm" id="paused-refresh"></button></div>
+    <div id="update-bar" class="offlinebar" style="display:none"><i class="ico sm" data-ico="info"></i><span id="update-text"></span><a class="btn sm" id="update-link" target="_blank" rel="noopener" data-i18n="update_open"></a><button class="btn sm" id="update-hide" data-i18n="update_hide"></button></div>
     <div id="offline-bar" class="offlinebar" style="display:none"><i class="ico sm" data-ico="save"></i><span id="offline-text"></span><button class="btn sm" id="offline-pick" data-i18n="offline_pick"></button></div>
 
 <div id="settings">
@@ -87,6 +88,10 @@
         <label><input type="checkbox" id="set-keys"> <span data-i18n="set_keys_hint"></span></label></div>
       <div class="setrow"><span class="lbl" data-i18n="set_clock"></span>
         <label><input type="checkbox" id="set-clock"> <span data-i18n="set_clock_hint"></span></label></div>
+      <div class="setrow"><span class="lbl" data-i18n="set_rowacts"></span>
+        <select id="set-rowacts"><option value="under" data-i18n="set_rowacts_under"></option><option value="beside" data-i18n="set_rowacts_beside"></option></select></div>
+      <div class="setrow"><span class="lbl" data-i18n="set_update"></span>
+        <label><input type="checkbox" id="set-update"> <span data-i18n="set_update_hint"></span></label></div>
       <div class="setrow"><span class="lbl" data-i18n="set_smooth"></span>
         <label><input type="checkbox" id="set-smooth"> <span data-i18n="set_smooth_hint"></span></label></div>
       <div class="setrow"><span class="lbl"></span><button class="btn" id="set-reset" data-i18n="set_reset"></button></div>
@@ -162,6 +167,18 @@
         <h2><i class="ico" data-ico="terminal_full"></i><span data-i18n="lines_loaded"></span></h2>
         <canvas id="chart-lines-load"></canvas>
       </div>
+      <div class="card" data-panel="lines-empty" data-w="4">
+        <h2><i class="ico" data-ico="terminal_full"></i><span data-i18n="lines_empty"></span></h2>
+        <canvas id="chart-lines-empty"></canvas>
+      </div>
+      <div class="card" data-panel="lines-best" data-w="4">
+        <h2><i class="ico" data-ico="money"></i><span data-i18n="lines_best"></span></h2>
+        <canvas id="chart-lines-best"></canvas>
+      </div>
+      <div class="card" data-panel="lines-worst" data-w="4">
+        <h2><i class="ico" data-ico="money"></i><span data-i18n="lines_worst"></span></h2>
+        <canvas id="chart-lines-worst"></canvas>
+      </div>
       <div class="card" data-panel="stations-busy" data-w="4">
         <h2><i class="ico" data-ico="station"></i><span data-i18n="stations_busy"></span> <small data-i18n="stations_busy_sub"></small></h2>
         <canvas id="chart-stations-busy"></canvas>
@@ -182,9 +199,11 @@
       <span id="veh-drill" class="typebar"></span>
       <span class="seg toggles"><label><input type="checkbox" id="veh-worn"><span data-i18n="worn_filter"></span></label><label><input type="checkbox" id="veh-problem"><span data-i18n="problems"></span></label></span>
       <span class="hint" id="veh-count"></span>
-    </div>
+    <span class="hint" data-i18n="click_veh_hint"></span>
+</div>
     <div class="panels" data-layout="vehicles">
       <div class="card tablecard" data-panel="veh-table" data-w="7"><table id="veh-table" class="data"></table></div>
+      <div class="card tablecard" data-panel="stock" data-w="7"><h2><i class="ico" data-ico="vehicles"></i><span data-i18n="stock_title"></span></h2><table id="stock-table" class="data"></table></div>
       <div class="card sticky" id="veh-detail" data-panel="veh-detail" data-w="5"><h2 data-i18n="detail"></h2><p class="muted" data-i18n="click_vehicle"></p></div>
     </div>
   </section>
@@ -259,7 +278,8 @@
     <div class="toolbar">
       <input id="towns-filter" data-i18n-ph="filter">
       <span class="seg served" data-served="towns" data-i18n-title="served_tip"><button data-v="all" data-i18n="served_all"></button><button data-v="yes" data-i18n="served_yes"></button><button data-v="no" data-i18n="served_no"></button></span>
-    </div>
+    <span class="hint" data-i18n="click_town_hint"></span>
+</div>
     <div class="panels" data-layout="towns">
       <div class="card tablecard" data-panel="towns-table" data-w="7"><table id="towns-table" class="data"></table></div>
       <div class="card sticky" id="town-detail" data-panel="town-detail" data-w="5"><h2 data-i18n="detail"></h2><p class="muted" data-i18n="select_town"></p></div>
@@ -272,7 +292,8 @@
       <input id="ind-filter" data-i18n-ph="filter">
       <span class="seg served" data-served="industries" data-i18n-title="served_tip"><button data-v="all" data-i18n="served_all"></button><button data-v="yes" data-i18n="served_yes"></button><button data-v="no" data-i18n="served_no"></button></span>
       <span class="seg toggles"><label><input type="checkbox" id="ind-closing"><span data-i18n="closing_only"></span></label></span>
-    </div>
+    <span class="hint" data-i18n="click_ind_hint"></span>
+</div>
     <div class="panels" data-layout="industries">
       <div class="card tablecard" data-panel="ind-table" data-w="7"><table id="ind-table" class="data"></table></div>
       <div class="card sticky" id="ind-detail" data-panel="ind-detail" data-w="5"><h2 data-i18n="detail"></h2><p class="muted" data-i18n="select_industry"></p></div>
@@ -285,7 +306,8 @@
       <input id="st-filter" data-i18n-ph="filter">
       <span class="seg served" data-served="stations" data-i18n-title="served_tip"><button data-v="all" data-i18n="served_all"></button><button data-v="yes" data-i18n="served_yes"></button><button data-v="no" data-i18n="served_no"></button></span>
       <span class="seg served" data-served="stations_kind"><button data-v="all" data-i18n="served_all"></button><button data-v="pax"><i class="ico sm" data-ico="passengers"></i><span data-i18n="kind_pax"></span></button><button data-v="cargo"><i class="ico sm" data-ico="cargo"></i><span data-i18n="kind_cargo"></span></button><button data-v="both"><i class="ico sm" data-ico="passengers"></i><i class="ico sm" data-ico="cargo"></i><span data-i18n="kind_both"></span></button></span>
-    </div>
+    <span class="hint" data-i18n="click_st_hint"></span>
+</div>
     <div class="panels" data-layout="stations">
       <div class="card tablecard" data-panel="st-table" data-w="7"><h2><i class="ico" data-ico="station"></i><span data-i18n="stations"></span></h2><table id="st-table" class="data"></table></div>
       <div class="card sticky" id="st-detail" data-panel="st-detail" data-w="5"><h2 data-i18n="detail"></h2><p class="muted" data-i18n="select_station"></p></div>
@@ -345,6 +367,7 @@
 
 <div id="layout-bar">
   <i class="ico" data-ico="edit"></i><span class="hintt" data-i18n="layout_hint"></span>
+  <span id="drawer-edit"></span>
   <span class="spacer"></span>
   <div class="presets" id="layout-presets"></div>
   <button class="btn" id="layout-reset"><i class="ico sm" data-ico="reset"></i><span data-i18n="layout_reset_tab"></span></button>
@@ -356,6 +379,7 @@
 <script src="charts.js"></script>
 <script src="xlsx.js"></script>
 <script src="layout.js"></script>
+<script src="drawer.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

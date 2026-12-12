@@ -862,3 +862,15 @@ body.rowacts-beside .alert .rowacts { display: inline-block; margin-left: 8px; }
 .alert .rowacts .btn.iconbtn { padding: 1px 3px; opacity: .7; }
 .alert .rowacts .btn.iconbtn:hover:not(:disabled) { opacity: 1; }
 body.layout-edit .panels.drawer-mode > .card.sticky > .drawer-edge { width: 10px; z-index: 6; pointer-events: auto; }
+
+/* column picker (gear in the first header of a table) */
+th .colgear { padding: 0 2px; margin-right: 4px; opacity: .55; vertical-align: middle; }
+th .colgear:hover, th .colgear.on { opacity: 1; }
+th .colgear.on { color: var(--accent); }
+dialog#col-picker { background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; width: 340px; max-width: 92vw; box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+dialog#col-picker::backdrop { background: rgba(0,0,0,.55); }
+#col-picker .colp-list { max-height: 60vh; overflow: auto; margin: 8px 0; }
+#col-picker .colp-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 4px; border-radius: 6px; }
+#col-picker .colp-row:hover { background: var(--panel2); }
+#col-picker .colp-row.fixed { opacity: .6; }
+#col-picker .ico.flip { transform: rotate(180deg); }

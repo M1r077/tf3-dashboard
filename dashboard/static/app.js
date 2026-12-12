@@ -165,7 +165,7 @@
     if (!presetSync) return;
     let p = presets.items.find(x => x.id === presets.current);
     if (!p) { p = presets.items.find(x => x.id === "p1"); presets.current = "p1"; }
-    Object.assign(p, Layout.exportState(), { sizes: sizesNow() });
+    Object.assign(p, Layout.exportState(), { sizes: sizesNow(), cols: colsExport() });
     savePresets(); renderPresets();
   }
   function presetRecordSoon() { if (!presetSync) return; clearTimeout(presetTimer); presetTimer = setTimeout(presetRecord, 300); }
@@ -177,6 +177,8 @@
     // newer size keys: those keep their current value
     if (b) { SIZE_KEYS.forEach(k => { settings[k] = DEFAULTS[k]; }); settings.marker = DEFAULTS.ico; }
     if (p.sizes) SIZE_KEYS.forEach(k => { if (p.sizes[k] != null) settings[k] = p.sizes[k]; });
+    // table columns (order, hidden, widths): a built-in starts from the defaults; an older preset without them keeps the current ones
+    if (b) colsImport(null); else if (p.cols) colsImport(p.cols);
     applySettings(); Charts.resizeAll();
     presets.current = id; savePresets(); renderPresets();
     // the layout events of the import are debounced: let them pass before recording again
@@ -655,6 +657,41 @@ const rgbLit = (r, g, b, minY = 0.42) => {
   const colOrder = (tableId) => { try { return (JSON.parse(localStorage.getItem(COLO_KEY) || "{}")[tableId]) || null; } catch (e) { return null; } };
   const saveColOrder = (tableId, order) => { let all = {}; try { all = JSON.parse(localStorage.getItem(COLO_KEY) || "{}"); } catch (e) { /* ignore */ } if (order) all[tableId] = order; else delete all[tableId]; localStorage.setItem(COLO_KEY, JSON.stringify(all)); };
   const movable = (c) => !c.sticky && c.key !== "act";
+  // columns hidden with the gear of a table (per table, in this browser and in the active layout preset); the pinned
+  // columns (the name) cannot be hidden
+  const COLH_KEY = "tf3.colhide";
+  const colHidden = (tableId) => { try { return new Set((JSON.parse(localStorage.getItem(COLH_KEY) || "{}")[tableId]) || []); } catch (e) { return new Set(); } };
+  const saveColHidden = (tableId, set) => { let all = {}; try { all = JSON.parse(localStorage.getItem(COLH_KEY) || "{}"); } catch (e) { /* ignore */ } if (set.size) all[tableId] = [...set]; else delete all[tableId]; localStorage.setItem(COLH_KEY, JSON.stringify(all)); };
+  const COL_KEYS = { order: COLO_KEY, hide: COLH_KEY, w: COLW_KEY };
+  const colsExport = () => { const o = {}; for (const [k, s] of Object.entries(COL_KEYS)) { try { o[k] = JSON.parse(localStorage.getItem(s) || "{}"); } catch (e) { o[k] = {}; } } return o; };
+  const colsImport = (o) => { for (const [k, s] of Object.entries(COL_KEYS)) localStorage.setItem(s, JSON.stringify((o && o[k]) || {})); };
+  function openColPicker(table, cols, redraw) {
+    const key = table.id, all = cols.filter(movable), hidden = colHidden(key);
+    let order = all.map(c => c.key);
+    let dlg = $("#col-picker");
+    if (!dlg) { dlg = document.createElement("dialog"); dlg.id = "col-picker"; document.body.appendChild(dlg); }
+    const label = (c) => c.label || c.title || c.key;
+    const save = () => { saveColOrder(key, order); saveColHidden(key, hidden); redraw(); presetRecordSoon(); };
+    const render = () => {
+      const byKey = new Map(all.map(c => [c.key, c]));
+      dlg.innerHTML = `<div class="cp-head"><b>${t("col_pick")}</b><button class="btn iconbtn cp-x" title="${esc(t("drawer_close"))}">${ico("close", "sm")}</button></div>
+        <div class="colp-list">${cols.filter(c => !movable(c)).map(c => `<div class="colp-row fixed"><label><input type="checkbox" checked disabled> ${esc(label(c))}</label></div>`).join("")}
+        ${order.map((k, i) => { const c = byKey.get(k); return `<div class="colp-row" data-k="${esc(k)}"><label title="${esc(c.title || "")}"><input type="checkbox" ${hidden.has(k) ? "" : "checked"}> ${esc(label(c))}</label><span><button class="btn iconbtn colp-up" ${i ? "" : "disabled"} title="${esc(t("col_up"))}">${ico("arrow_up", "sm")}</button><button class="btn iconbtn colp-down" ${i < order.length - 1 ? "" : "disabled"} title="${esc(t("col_down"))}">${ico("arrow_up", "sm flip")}</button></span></div>`; }).join("")}</div>
+        <div class="cp-foot"><button class="btn colp-reset">${ico("reset", "sm")} ${t("col_reset")}</button></div>`;
+      $$(".colp-row[data-k]", dlg).forEach(r => {
+        const k = r.dataset.k, i = order.indexOf(k);
+        $("input", r).addEventListener("change", e => { if (e.target.checked) hidden.delete(k); else hidden.add(k); save(); });
+        const mv = (d) => { order.splice(i, 1); order.splice(i + d, 0, k); save(); render(); };
+        $(".colp-up", r).addEventListener("click", () => mv(-1));
+        $(".colp-down", r).addEventListener("click", () => mv(1));
+      });
+      $(".colp-reset", dlg).addEventListener("click", () => { hidden.clear(); order = (table._baseOrder || order).slice(); saveColOrder(key, null); saveColHidden(key, hidden); redraw(); presetRecordSoon(); render(); });
+      $(".cp-x", dlg).addEventListener("click", () => dlg.close());
+    };
+    render();
+    dlg.onclick = (e) => { if (e.target === dlg) dlg.close(); };
+    dlg.showModal();
+  }
   function orderCols(tableId, cols) {
     const saved = colOrder(tableId); if (!saved) return cols;
     const rank = new Map(saved.map((k, i) => [k, i]));
@@ -675,7 +712,10 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       cols = [Object.assign({}, first, { render: (r) => `<div class="namecell">${inner ? inner(r) : esc(r[first.key] ?? "")}<div class="rowacts">${actCol.render(r)}</div></div>` }), ...cols.slice(1).filter(c => c !== actCol)];
     }
     const baseCols = cols;
+    table._baseOrder = cols.filter(movable).map(c => c.key);
     cols = orderCols(key, cols);
+    const allCols = cols, hiddenCols = colHidden(key);
+    cols = cols.filter(c => !movable(c) || !hiddenCols.has(c.key));
     const sort = state.sort[key] || { col: opts.defaultSort || cols[0].key, asc: opts.defaultAsc ?? true };
     state.sort[key] = sort;
     const col = cols.find(c => c.key === sort.col) || cols[0];
@@ -690,7 +730,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     const cls = (c, i) => `${c.num ? "num" : ""} ${c.gauge ? "gauge" : ""} ${c.noicon ? "noicon" : ""} ${c.key === "act" ? "act" : ""} ${c.sticky ? "stick" : ""} ${i === lastStick ? "stick-last" : ""}`;
     // column widths chosen by the user (drag the right edge of a header), per table, in this browser
     const widths = colWidths(key);
-    const thead = `<thead><tr>${cols.map((c, i) => `<th class="${cls(c, i)} ${c.key === sort.col ? "sorted " + (sort.asc ? "asc" : "") : ""}" data-key="${c.key}"${movable(c) ? ' draggable="true"' : ""} title="${esc((c.title ? c.title + "\n" : "") + (movable(c) ? t("col_drag_hint") : ""))}"${widths[c.key] ? ` style="width:${widths[c.key]}px;min-width:${widths[c.key]}px;max-width:${widths[c.key]}px"` : ""}><span class="thl">${c.icon ? ico(c.icon, "sm") : ""}${esc(c.label)}</span>${c.key === "act" ? "" : '<span class="colgrip"></span>'}</th>`).join("")}</tr></thead>`;
+    const thead = `<thead><tr>${cols.map((c, i) => `<th class="${cls(c, i)} ${c.key === sort.col ? "sorted " + (sort.asc ? "asc" : "") : ""}" data-key="${c.key}"${movable(c) ? ' draggable="true"' : ""} title="${esc((c.title ? c.title + "\n" : "") + (movable(c) ? t("col_drag_hint") : ""))}"${widths[c.key] ? ` style="width:${widths[c.key]}px;min-width:${widths[c.key]}px;max-width:${widths[c.key]}px"` : ""}><span class="thl">${i === 0 ? `<button class="btn iconbtn colgear${hiddenCols.size ? " on" : ""}" title="${esc(t("col_pick"))}">${ico("settings", "sm")}</button>` : ""}${c.icon ? ico(c.icon, "sm") : ""}${esc(c.label)}</span>${c.key === "act" ? "" : '<span class="colgrip"></span>'}</th>`).join("")}</tr></thead>`;
     const tbody = `<tbody>${sorted.map(r => `<tr class="${opts.rowClass ? opts.rowClass(r) : ""} ${opts.onRow ? "clickable" : ""}" data-id="${opts.id ? r[opts.id] : ""}">${cols.map((c, i) => `<td class="${cls(c, i)} ${c.wrap ? "wrap" : ""}">${c.render ? c.render(r) : esc(r[c.key])}</td>`).join("")}</tr>`).join("")}</tbody>`;
     table.innerHTML = thead + tbody;
     // in a table card the title is sticky at 0 and the column headers stick right under it: tell CSS how tall the
@@ -713,8 +753,10 @@ const rgbLit = (r, g, b, minY = 0.42) => {
         left += th.getBoundingClientRect().width;
       }
     });
+    const gear = $(".colgear", table);
+    if (gear) gear.addEventListener("click", (e) => { e.stopPropagation(); openColPicker(table, allCols, () => renderTable(table, baseCols, rows, opts)); });
     $$("th", table).forEach(th => th.addEventListener("click", (e) => {
-      if (e.target.classList.contains("colgrip") || table._resizing) return;
+      if (e.target.classList.contains("colgrip") || e.target.closest(".colgear") || table._resizing) return;
       const k = th.dataset.key; if (sort.col === k) sort.asc = !sort.asc; else { sort.col = k; sort.asc = !(cols.find(c => c.key === k)?.num); }
       renderTable(table, baseCols, rows, opts);
     }));

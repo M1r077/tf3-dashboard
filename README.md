@@ -211,6 +211,8 @@ The game's userdata folder is found in Steam's `userdata` folder or in `~/Librar
 - **Details** — on the Vehicles, Lines, Towns, Industries and Stations tabs the detail floats over the full-width
   table (open lock) or is pinned beside it (closed lock); resizable, saved in the layout. Row buttons (camera,
   select, follow) sit under the name, or beside it (Settings). Browser Back / Forward step through tabs and selections.
+- **Columns** — the gear in a table's first header shows or hides its columns and changes their order (or drag a
+  header); kept per table and in the layout presets.
 - **Layouts** — the arrangement of every tab plus the display sizes, as presets: *Default*, *Vertical screen* (for a
   portrait monitor) and your own; *Personal 1* always follows what you arrange. Copy a layout to the clipboard to share
   it, paste one you were given.

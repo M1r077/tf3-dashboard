@@ -79,6 +79,11 @@ local function options()
 		-- "interval_fast = 1, accept_commands = 2"). Up to rev 8 the code matched the value first, which happened
 		-- to work for the first slider position only.
 		if type(r) == "number" then v = values[math.floor(r)] end
+		-- a slider may also hand back its number (mod.json "numbers", e.g. 120): accept it when it is not a valid
+		-- position (reported by a player in rev 34: other choices than the defaults fell back to 2 s / 30 s)
+		if v == nil and type(r) == "number" then
+			for _, x in ipairs(values) do if x == r then v = x end end
+		end
 		if v == nil then v = values[PARAM_DEFAULT_INDEX[key]] end
 		o[key] = v
 	end

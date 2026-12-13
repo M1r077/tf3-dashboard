@@ -111,6 +111,16 @@ main { flex: 1; padding: 14px 16px; overflow: auto; }
 #tab-mechanics .toolbar .muted.warn { color: var(--warn); }
 .wikiframe { height: calc(100vh - 220px); min-height: 320px; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
 .wikiframe iframe { display: block; width: 100%; height: 100%; border: 0; }
+.notefilerow { display: flex; gap: 10px; align-items: center; margin: 0 0 6px; }
+.notefile { font-size: 12px; word-break: break-all; }
+.notelocedit { display: flex; gap: 8px; align-items: center; margin: 0 0 8px; }
+.notelocedit[hidden] { display: none; }  /* the class sets display:flex, which would beat the hidden attribute */
+.notelocedit input { flex: 1 1 auto; background: var(--panel2); border: 1px solid var(--border); color: var(--text); padding: 6px 10px; border-radius: 6px; font: inherit; }
+.notelist { display: flex; flex-direction: column; gap: 4px; }
+.noterow { display: grid; grid-template-columns: 9.5em minmax(0, 14em) 1fr auto; gap: 10px; align-items: baseline; padding: 6px 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; font-size: 14px; }
+.noterow .nt { color: var(--muted); white-space: nowrap; font-size: 12px; }
+.noterow .ns { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.noterow .nx { overflow-wrap: anywhere; }
 
 /* ---------------- layout: 12-column panel grid (order / width / height / visibility are user-editable, see layout.js) */
 .panels { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); align-items: start; margin-bottom: var(--gap); }

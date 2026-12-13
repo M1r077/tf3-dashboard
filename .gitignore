@@ -39,3 +39,6 @@ music/*
 !music/README.txt
 
 .claude/launch.json
+
+# your own notes (Notes tab)
+notes/

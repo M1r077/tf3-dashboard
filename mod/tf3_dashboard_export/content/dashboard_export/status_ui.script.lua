@@ -222,6 +222,28 @@ local Panel = react.RegisterRecipe("TF3DashboardPanel", function()
 	else
 		s2[#s2 + 1] = sub(tr("status_unknown"))
 	end
+	-- rev 35: export intervals for this game, the choices of the mod settings
+	if f and f.iv then
+		for _, s in ipairs(SETTINGS) do
+			local cur = f.iv[s.key]
+			if cur ~= nil then
+				local row = { text(tr(s.name), "dw-text", { tooltip = tr(s.tooltip) }), fill() }
+				for _, lab in ipairs(s.labels) do
+					local v = tonumber(lab:match("^(%d+)"))
+					row[#row + 1] = builtin.Button {
+						meta = { class = v == cur and "dw-chip, dw-on" or "dw-chip" },
+						content = text(lab),
+						onClick = function()
+							local res = send("set_feature", { feature = s.key, on = v })
+							if res ~= nil then data:set(res) end
+						end,
+					}
+				end
+				s2[#s2 + 1] = hrow(row)
+			end
+			if s.key == "interval_slow" then break end
+		end
+	end
 	s2[#s2 + 1] = hrow({
 		builtin.Button {
 			meta = { class = "dw-btn", tooltip = tr("dw_refresh_tip") },

@@ -832,6 +832,7 @@ table.kv.boosters .bar.ok > i { background: var(--ok, #3fb950); }
 #cost .feats { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 #cost .feat { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; line-height: 1.35; cursor: pointer; }
 #cost .feat .feat-btn { flex: none; min-width: 84px; justify-content: center; color: var(--warn); border-color: var(--warn); }
+#cost .iv-btns { display: flex; gap: 4px; margin-left: auto; }
 #cost .feat .feat-btn.on { color: var(--ok); border-color: var(--ok); }
 #cost .feat.is-off b { color: var(--muted); }
 #cost .cmdhint { margin-top: 6px; }

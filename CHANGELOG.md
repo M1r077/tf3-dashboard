@@ -2,6 +2,11 @@
 
 Mod revision and companion version are released together (see README, Install). Public notes on mod.io carry the latest entry only.
 
+## Companion 0.26.0 - 13 December 2026 (mod revision 35.1, unchanged)
+
+- New Notes tab, contributed by Maverick_Mach10: type a note and press Enter. One line per note in a plain text file, with date, time and save name. Delete, filter, Copy all, Export to .txt. "Change location" moves the file anywhere and copies your notes there. Edits made to the file by hand show up in the tab. In all six languages.
+- Update the companion only: the mod does not change.
+
 ## Companion 0.25.1 - 13 December 2026 (mod revision 35.1)
 
 - Mod revision 35.1: the two export intervals are buttons instead of sliders in the mod settings. The game kept the slow slider on its default (30 s) whatever was chosen at load; the buttons carry the choice. Same choices and defaults.

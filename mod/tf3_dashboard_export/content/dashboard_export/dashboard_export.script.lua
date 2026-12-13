@@ -951,6 +951,9 @@ local function vehicleStaticItem(v)
 		end
 		if top then rec.top_speed = math.floor(top * 3.6 + 0.5) end
 		rec.purchase_time, rec.lifespan = pt, ls
+		-- purchase date on the calendar: game time runs faster than the calendar when the calendar speed is lowered
+		local okD, d = pcall(api.engine.util.getCalendarDate, pt)
+		if pt and okD and d then rec.purchase_date = { num(d.year), num(d.month), num(d.day) } end
 	end)
 	pcall(function() rec.running_cost = num(api.engine.util.vehicle.getRunningCost(v)) end)
 	pcall(function() rec.value = num(api.engine.util.vehicle.getDepreciatedValue(v)) end)

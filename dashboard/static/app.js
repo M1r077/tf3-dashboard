@@ -970,7 +970,8 @@ const rgbLit = (r, g, b, minY = 0.42) => {
   // vehicle age as the game's line window: years and months, tooltip "x % of lifetime (y remaining)" or "lifetime reached"
   function vehAge(v) {
     if (v.age == null) return "-";
-    const Y = 365 * 4 * 1000, ym = ms => { const m = Math.max(0, Math.floor(ms / (Y / 12))); return m >= 12 ? `${t("sim_years", { n: Math.floor(m / 12) })}${m % 12 ? " " + t("sim_months", { n: m % 12 }) : ""}` : t("sim_months", { n: m }); };
+    // age and lifespan in calendar months (server)
+    const ym = mo => { const m = Math.max(0, Math.floor(mo)); return m >= 12 ? `${t("sim_years", { n: Math.floor(m / 12) })}${m % 12 ? " " + t("sim_months", { n: m % 12 }) : ""}` : t("sim_months", { n: m }); };
     const tip = v.lifespan ? (v.age < v.lifespan ? t("age_tip", { p: Math.floor(100 * v.age / v.lifespan), r: ym(v.lifespan - v.age) }) : t("age_reached")) : "";
     return `<span class="${v.lifespan && v.age >= v.lifespan ? "mneg" : ""}" title="${esc(tip)}">${ym(v.age)}</span>`;
   }
@@ -1144,7 +1145,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       const seen = new Set();
       (v.parts || "").split(",").filter(Boolean).forEach(p => {
         const k = p.replace(/^-/, ""); let r = g.get(k);
-        if (!r) { const m = byKey.get(k) || {}; r = { key: k, model_key: k, model: m.name || k, carrier: m.carrier || v.carrier, category: m.category || "", year_to: m.year_to, caps: m.capacities || {}, n: 0, consists: 0, age: null, lifespan: m.lifespan != null ? m.lifespan * 1000 : null }; g.set(k, r); }
+        if (!r) { const m = byKey.get(k) || {}; r = { key: k, model_key: k, model: m.name || k, carrier: m.carrier || v.carrier, category: m.category || "", year_to: m.year_to, caps: m.capacities || {}, n: 0, consists: 0, age: null, lifespan: m.lifespan != null ? m.lifespan * 1000 / 1461000 * 12 : null }; g.set(k, r); }
         r.n++;
         if (!seen.has(k)) { seen.add(k); r.consists++; if (v.age != null && (r.age == null || v.age > r.age)) r.age = v.age; }
       });

@@ -161,6 +161,7 @@ def write_command(cmd: str, args: dict) -> dict:
 _activity_seq = [0]
 
 
+INTERVALS = {"interval_fast": (1, 2, 5, 10), "interval_slow": (10, 30, 60, 120)}
 FEATS = ("feat_slow", "feat_vehicles", "feat_geo", "feat_heightmap", "feat_line_paths", "feat_catalogue", "feat_journal", "feat_overlength")
 
 
@@ -185,6 +186,8 @@ def write_activity(line=None, quiet=False, town=None, features=None, refresh=Fal
         # Timing only, never the game: no "Permit game control" needed
         if isinstance(features, dict):
             f = {k: v for k, v in features.items() if k in FEATS and isinstance(v, bool)}
+            # mod rev 35: export intervals for this game, one of the choices of the mod settings
+            f.update({k: v for k, v in features.items() if v in INTERVALS.get(k, ()) and not isinstance(v, bool)})
             if f:
                 hint["features"] = f
         if refresh is True:

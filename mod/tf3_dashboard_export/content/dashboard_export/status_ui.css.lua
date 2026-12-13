@@ -63,6 +63,14 @@ function data()
 	a(R .. "Button!dw-chip TextView", { color = INK2, fontSize = 13, fontWeight = "Medium" })
 	a(R .. "Button!dw-chip!dw-on TextView", { color = DARK_TEXT, fontWeight = "Bold" })
 
+	-- rev 35: interval choices, four on one row
+	a(R .. "Button!dw-iv", { backgroundImage1 = ROUND, backgroundColor1 = SOFT, borderColor = NONE, padding = { 3, 6, 3, 6 },
+		minSize = { 40, 0 } })
+	a(R .. "Button!dw-iv:hover", { backgroundColor1 = { 0.19, 0.22, 0.29, 1 } })
+	a(R .. "Button!dw-iv!dw-on", { backgroundColor1 = GOLD })
+	a(R .. "Button!dw-iv TextView", { color = INK2, fontSize = 12 })
+	a(R .. "Button!dw-iv!dw-on TextView", { color = DARK_TEXT, fontWeight = "Bold" })
+
 	a(R .. "Button!dw-btn", { backgroundImage1 = ROUND, backgroundColor1 = SOFT, borderColor = NONE, padding = { 4, 10, 4, 10 } })
 	a(R .. "Button!dw-btn:hover", { backgroundColor1 = { 0.19, 0.22, 0.29, 1 } })
 	a(R .. "Button!dw-btn TextView", { color = WHITE, fontSize = 12 })

@@ -2780,7 +2780,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
       try { const r = await fetch("/api/activity", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ features: f }) }); return (await r.json()).ok === true; } catch (e) { return false; }
     }
     let ok = true;
-    for (const [k, v] of Object.entries(f)) if (!FEAT_NEW[k]) ok = (await cmdAndWait("set_feature", { feature: k, on: v })) && ok;
+    for (const [k, v] of Object.entries(f)) if (!FEAT_NEW[k] && typeof v === "boolean") ok = (await cmdAndWait("set_feature", { feature: k, on: v })) && ok;
     return ok;
   }
   function featsHtml(f) {
@@ -2790,15 +2790,22 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     return head + `<p class="setnote">${esc(t(featRev33(f) ? "feat_via_hint" : "feat_hint"))}</p>` + (off ? `<div class="cmdhint">${ico("alert", "sm")}<span>${esc(t("feat_cmd_off"))}</span></div>` : "") +
       `<div class="feats">${FEATS.filter(k => k in f.on).map(k => {
         const on = f.on[k] !== false, par = !f.param || f.param[k] !== false;
-        return `<label class="feat${on ? "" : " is-off"}"><input type="checkbox" data-feat="${k}" ${on ? "checked" : ""} ${off ? "disabled" : ""}>
-          <span><b>${esc(featName(k))}</b>${on !== par ? ` <span class="muted">${esc(t(par ? "feat_live_off" : "feat_live_on"))}</span>` : ""}<br><span class="muted">${esc(featDesc(k))}</span></span></label>`;
-      }).join("")}</div>`;
+        return `<div class="feat${on ? "" : " is-off"}"><button class="btn sm feat-btn${on ? " on" : ""}" data-feat="${k}" data-on="${on ? 1 : 0}" ${off ? "disabled" : ""}>${esc(t(on ? "feat_running" : "feat_paused"))}</button>
+          <span><b>${esc(featName(k))}</b>${on !== par ? ` <span class="muted">${esc(t(par ? "feat_live_off" : "feat_live_on"))}</span>` : ""}<br><span class="muted">${esc(featDesc(k))}</span></span></div>`;
+      }).join("")}</div>` + (f.iv ? `<div class="feats">${IVS.map(([k, vals]) => f.iv[k] == null ? "" : `<div class="feat"><span><b>${esc(t("iv_" + k))}</b>${f.ivp && f.ivp[k] !== f.iv[k] ? ` <span class="muted">${esc(t("feat_live_iv"))}</span>` : ""}</span>
+          <span class="iv-btns">${vals.map(v => `<button class="btn sm feat-btn${v === f.iv[k] ? " on" : ""}" data-iv="${k}" data-v="${v}" ${off ? "disabled" : ""}>${v} s</button>`).join("")}</span></div>`).join("")}</div>` : "");
   }
+  const IVS = [["interval_fast", [1, 2, 5, 10]], ["interval_slow", [10, 30, 60, 120]]];
   function bindFeats(el) {
-    $$("input[data-feat]", el).forEach(inp => inp.addEventListener("change", async () => {
+    $$("button[data-iv]", el).forEach(b => b.addEventListener("click", async () => {
+      b.disabled = true;
+      await setFeats({ [b.dataset.iv]: Number(b.dataset.v) });
+      setTimeout(() => { if ($("#settings").classList.contains("open")) renderCost(); }, 3000);
+    }));
+    // buttons as the game's Dashboard window: "Running" / "Paused", the state comes back with the next live.lua
+    $$("button[data-feat]", el).forEach(inp => inp.addEventListener("click", async () => {
       inp.disabled = true;
-      const ok = await setFeats({ [inp.dataset.feat]: inp.checked });
-      if (!ok) inp.checked = !inp.checked;
+      await setFeats({ [inp.dataset.feat]: inp.dataset.on !== "1" });
       setTimeout(() => { if ($("#settings").classList.contains("open")) renderCost(); }, 3000);  // the next live.lua carries the new state
     }));
   }
@@ -2957,7 +2964,10 @@ const rgbLit = (r, g, b, minY = 0.42) => {
   let refreshAsked = 0;
   function renderPaused(o) {
     const bar = $("#paused-bar"); if (!bar) return;
+    const was = JSON.stringify(state.feats && [state.feats.on, state.feats.iv]);
     state.feats = o && o.features;
+    // a switch flipped in the game (or by another tab): the open settings follow
+    if (was !== JSON.stringify(state.feats && [state.feats.on, state.feats.iv]) && $("#settings").classList.contains("open")) renderCost();
     const f = state.feats, off = f && f.on ? PAUSE_BAR.filter(k => f.on[k] === false && (!f.param || f.param[k] !== false)) : [];
     bar.style.display = off.length ? "" : "none";
     if (!off.length) return;

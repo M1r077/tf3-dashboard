@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "0.25.0"  # companion version (semver); build_release.py reads this line
+VERSION = "0.25.1"  # companion version (semver); build_release.py reads this line
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "collector"))
@@ -2587,6 +2587,9 @@ def mod_copies(latest: dict | None) -> dict:
         for d in Path(g["modio_root"]).glob("*"):
             if (d / "mod.json").is_file() and '"tf3_dashboard_export"' in (d / "mod.json").read_text(encoding="utf-8", errors="replace"):
                 hub = _mod_rev(d)
+    # a Mod Hub copy sits in mod.io/<game>/mods/<mod id>/, so the log names that folder, never tf3_dashboard_export
+    if loaded is None and g.get("mod_source") == "mod.io":
+        loaded = hub
     gh_rev = (latest or {}).get("mod_rev")
     return {"mod_loaded_rev": loaded, "mod_latest_rev": gh_rev, "mod_hub_rev": hub, "mod_local_dir": local_dir,
             "mod_is_local": is_local, "mod_url": (latest or {}).get("url"),

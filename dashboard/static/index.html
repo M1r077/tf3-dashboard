@@ -114,6 +114,7 @@
   <button data-tab="stations"><i class="ico" data-ico="station"></i><span data-i18n="tab_stations"></span></button>
   <button data-tab="finance" class="dim"><i class="ico" data-ico="money"></i><span data-i18n="tab_finance"></span></button>
   <button data-tab="mechanics"><i class="ico" data-ico="info"></i><span data-i18n="tab_mechanics"></span></button>
+  <button data-tab="notes"><i class="ico" data-ico="edit"></i><span data-i18n="tab_notes"></span></button>
   <div id="range-bar" class="rangebar" data-i18n-title="range_title"><i class="ico sm" data-ico="calendar"></i>
     <button data-range="run" data-i18n="range.run" data-i18n-title="range_run_title"></button><button data-range="1gm" data-i18n="range.1gm"></button><button data-range="1gy" data-i18n="range.1gy"></button><button data-range="5gy" data-i18n="range.5gy"></button><button data-range="all" data-i18n="range.all"></button>
   </div>
@@ -363,6 +364,25 @@
       <span class="muted" id="wiki-note" data-i18n="wiki_note"></span>
     </div>
     <div id="wiki-frame" class="wikiframe"></div>
+  </section>
+
+  <!-- ------------------------------------------------ Notes: one plain text file, one note per line (server.py: notes) -->
+  <section id="tab-notes" class="tab">
+    <div class="toolbar">
+      <input id="note-input" type="text" maxlength="2000" autocomplete="off" data-i18n-ph="notes_ph" style="flex:1 1 420px">
+      <button class="btn primary" id="note-add"><i class="ico sm" data-ico="check"></i><span data-i18n="notes_add"></span></button>
+      <input id="note-filter" type="text" autocomplete="off" data-i18n-ph="notes_filter">
+      <button class="btn" id="note-copy" data-i18n="notes_copy"></button>
+      <button class="btn" id="note-export"><i class="ico sm" data-ico="save"></i><span data-i18n="notes_export"></span></button>
+    </div>
+    <div class="notefilerow"><span class="muted notefile" id="note-file"></span><button class="btn sm" id="note-loc" data-i18n="notes_loc_change"></button></div>
+    <div class="notelocedit" id="note-locedit" hidden>
+      <input id="note-locinput" type="text" autocomplete="off" spellcheck="false" data-i18n-ph="notes_loc_ph">
+      <button class="btn sm primary" id="note-locsave" data-i18n="notes_loc_save"></button>
+      <button class="btn sm" id="note-loccancel" data-i18n="notes_loc_cancel"></button>
+    </div>
+    <div id="note-status" class="cmdstatus"></div>
+    <div id="note-list" class="notelist"></div>
   </section>
 </main>
 

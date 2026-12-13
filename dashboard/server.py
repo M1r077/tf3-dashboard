@@ -2629,8 +2629,140 @@ def api_diag(q: dict) -> dict:
     return d
 
 
+# ---------------------------------------------------------------- notes (one plain text file, one note per line)
+# Notes tab. Each note is one line: "YYYY-MM-DD HH:MM | save name | text". The file is the whole database: open it in
+# any editor, sync it, let another tool read it. Default <program folder>/notes/notes.txt; the Notes tab ("Change
+# location") or config.json "notes_file" moves it.
+NOTES_MAX_CHARS = 2000
+_notes_lock = threading.Lock()
+_NOTE_RE = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) \| (.*?) \| (.*)$")
+_NOTE_RE2 = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) \| (.*)$")  # a hand-written "time | text" line
+
+
+def notes_path() -> Path:
+    cfg = tf3paths.load_config().get("notes_file")
+    if isinstance(cfg, str) and cfg.strip():
+        return Path(os.path.expandvars(os.path.expanduser(cfg.strip())))
+    return tf3paths.DATA_DIR / "notes" / "notes.txt"
+
+
+def _read_note_lines() -> list[str]:
+    try:
+        raw = notes_path().read_text(encoding="utf-8-sig", errors="replace")  # -sig: Notepad may add a BOM
+    except FileNotFoundError:
+        return []
+    return [ln.rstrip("\r") for ln in raw.split("\n") if ln.strip()]
+
+
+def api_notes(_q=None) -> dict:
+    p = notes_path()
+    with _notes_lock:
+        lines = _read_note_lines()
+        try:
+            mtime = p.stat().st_mtime
+        except OSError:
+            mtime = None
+    out = []
+    for i, ln in enumerate(lines):
+        m = _NOTE_RE.match(ln)
+        if m:
+            when, save, text = m.groups()
+        else:
+            m2 = _NOTE_RE2.match(ln)
+            when, save, text = (m2.group(1), "", m2.group(2)) if m2 else ("", "", ln)
+        out.append({"i": i, "raw": ln, "time": when, "save": save, "text": text})
+    return {"file": str(p), "mtime": mtime, "count": len(out), "notes": out[-5000:]}
+
+
+def add_note(body: dict) -> dict:
+    text = " ".join(str(body.get("text", "")).split())  # one line: newlines and tabs become spaces
+    if not text:
+        raise ValueError("empty note")
+    if len(text) > NOTES_MAX_CHARS:
+        raise ValueError(f"note too long (max {NOTES_MAX_CHARS} characters)")
+    save = " ".join(str(body.get("save") or "").replace("|", "/").split())[:120]
+    line = f"{datetime.datetime.now():%Y-%m-%d %H:%M} | {save} | {text}"
+    p = notes_path()
+    with _notes_lock:
+        p.parent.mkdir(parents=True, exist_ok=True)
+        need_nl = False
+        try:
+            if p.stat().st_size > 0:
+                with open(p, "rb") as f:
+                    f.seek(-1, os.SEEK_END)
+                    need_nl = f.read(1) != b"\n"  # a hand-edited file may lack the final newline
+        except FileNotFoundError:
+            pass
+        with open(p, "a", encoding="utf-8", newline="\n") as f:
+            f.write(("\n" if need_nl else "") + line + "\n")
+    return {"note": line}
+
+
+def delete_note(body: dict) -> dict:
+    try:
+        i = int(body.get("i"))
+    except (TypeError, ValueError):
+        raise ValueError("bad note index")
+    raw = str(body.get("raw", ""))
+    p = notes_path()
+    with _notes_lock:
+        lines = _read_note_lines()
+        if not (0 <= i < len(lines)) or lines[i] != raw:  # the file was edited meanwhile: never delete the wrong line
+            raise ValueError("the notes file changed, reload and try again")
+        del lines[i]
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text("".join(ln + "\n" for ln in lines), encoding="utf-8", newline="\n")
+        os.replace(tmp, p)
+    return {"deleted": raw}
+
+
+def _config_write(updates: dict) -> None:
+    """Merge into config.json without losing its other keys. A config.json that does not parse is never overwritten."""
+    cfgp = tf3paths.CONFIG
+    cfg: dict = {}
+    if cfgp.exists():
+        try:
+            with open(cfgp, encoding="utf-8-sig") as f:
+                cfg = json.load(f)
+            if not isinstance(cfg, dict):
+                raise ValueError("not an object")
+        except (OSError, ValueError):
+            raise ValueError("config.json is not valid JSON: fix or remove it first")
+    cfg.update(updates)
+    tmp = cfgp.with_name(cfgp.name + ".tmp")
+    tmp.write_text(json.dumps(cfg, indent=4, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")  # no BOM
+    os.replace(tmp, cfgp)
+
+
+def set_notes_location(body: dict) -> dict:
+    raw = str(body.get("path") or "").strip().strip('"')
+    if not raw:
+        raise ValueError("empty path")
+    new = Path(os.path.expandvars(os.path.expanduser(raw)))
+    if not new.is_absolute():
+        raise ValueError("give a full path, for example C:\\Users\\you\\Documents\\TF3-Notes\\notes.txt")
+    if new.suffix.lower() != ".txt":
+        raise ValueError("the file name must end in .txt")
+    if new.is_dir():
+        raise ValueError("that path is a folder: add a file name such as notes.txt")
+    old = notes_path()
+    with _notes_lock:
+        try:
+            new.parent.mkdir(parents=True, exist_ok=True)
+            with open(new, "a", encoding="utf-8"):  # creates it empty when new, and proves we can write there
+                pass
+            copied = False
+            if new != old and old.is_file() and new.stat().st_size == 0:
+                shutil.copyfile(old, new)  # the old file stays where it is
+                copied = True
+        except OSError as e:
+            raise ValueError(f"cannot use that location: {e}")
+        _config_write({"notes_file": str(new)})
+    return {"file": str(new), "copied": copied}
+
+
 ROUTES = {
-    "/api/overview": api_overview, "/api/cost": api_cost, "/api/finance": api_finance, "/api/journal": api_journal, "/api/alerts": api_alerts, "/api/lines": api_lines,
+    "/api/notes": api_notes, "/api/overview": api_overview, "/api/cost": api_cost, "/api/finance": api_finance, "/api/journal": api_journal, "/api/alerts": api_alerts, "/api/lines": api_lines,
     "/api/line_history": api_line_history, "/api/vehicles": api_vehicles, "/api/fleet": api_fleet, "/api/vehicle_history": api_vehicle_history, "/api/towns": api_towns,
     "/api/town_history": api_town_history, "/api/industries": api_industries, "/api/industry_history": api_industry_history, "/api/stations": api_stations,
     "/api/station_history": api_station_history, "/api/depots": api_depots, "/api/map": api_map, "/api/map_cargo": api_map_cargo, "/api/geo": api_geo, "/api/heightmap": api_heightmap, "/api/line_paths": api_line_paths, "/api/distance": api_distance, "/api/travellings": api_travellings, "/api/diag": api_diag, "/api/views": api_views,
@@ -2769,7 +2901,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
-        if u.path not in ("/api/cmd", "/api/activity", "/api/views", "/api/travellings", "/api/keyframes", "/api/backup", "/api/restore", "/api/select_game", "/api/forget_game"):
+        if u.path not in ("/api/cmd", "/api/activity", "/api/views", "/api/travellings", "/api/keyframes", "/api/backup", "/api/restore", "/api/select_game", "/api/forget_game", "/api/note_add", "/api/note_delete", "/api/notes_location"):
             self._send(404, b"not found", "text/plain")
             return
         # local only: never accept commands from another host, nor from another site open in the local browser
@@ -2803,8 +2935,8 @@ class Handler(BaseHTTPRequestHandler):
                 res = (edit_views if u.path == "/api/views" else edit_travellings)(body if isinstance(body, dict) else {})
                 self._send(200, json.dumps({"ok": True, **res}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
                 return
-            if u.path in ("/api/backup", "/api/restore", "/api/select_game", "/api/forget_game", "/api/keyframes"):
-                fn = {"/api/backup": make_backup, "/api/restore": restore_backup, "/api/select_game": select_game, "/api/forget_game": forget_game, "/api/keyframes": write_keyframes}[u.path]
+            if u.path in ("/api/backup", "/api/restore", "/api/select_game", "/api/forget_game", "/api/keyframes", "/api/note_add", "/api/note_delete", "/api/notes_location"):
+                fn = {"/api/backup": make_backup, "/api/restore": restore_backup, "/api/select_game": select_game, "/api/forget_game": forget_game, "/api/keyframes": write_keyframes, "/api/note_add": add_note, "/api/note_delete": delete_note, "/api/notes_location": set_notes_location}[u.path]
                 res = fn(body if isinstance(body, dict) else {})
                 self._send(200, json.dumps({"ok": True, **res}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
                 return

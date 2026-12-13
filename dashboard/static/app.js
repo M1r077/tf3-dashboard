@@ -613,6 +613,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     $$(".tab").forEach(tb => tb.classList.toggle("active", tb.id === "tab-" + name));
     state.tab = name;
     if (push) pushNav();
+    if (name === "notes") { renderNotes(); setTimeout(() => { const i = $("#note-input"); if (i && state.tab === "notes") i.focus(); }, 0); }  // at once and ready to type: needs no game data
     if (name === "mechanics") renderWiki();  // at once, not after the refresh: the wiki does not need the companion server up
     refresh(true);
   }
@@ -3965,7 +3966,90 @@ const rgbLit = (r, g, b, minY = 0.42) => {
   }
 
   // ------------------------------------------------------------ refresh loop
-  const RENDER = { overview: renderOverview, lines: renderLines, vehicles: renderVehicles, towns: renderTowns, industries: renderIndustries, stations: renderStations, map: renderMap, finance: renderFinance, mechanics: renderWiki };
+  // ------------------------------------------------------------ Notes tab (one plain text file, one note per line)
+  // The file is the database (server.py: notes): the list is re-read on every refresh and redrawn only when the file
+  // changed, so a note added by hand in the file (or by another tool) shows up here, and the input box is never touched.
+  const notes = { wired: false, sig: null, list: [], file: "" };
+  const noteStatus = (msg, bad) => { const s = $("#note-status"); s.textContent = msg || ""; s.className = "cmdstatus" + (bad ? " bad" : ""); };
+  const noteSaveName = () => { const el = $("#brand-save"); return el && !el.hidden ? $("span", el).textContent : ""; };
+  async function notePost(path, body) {
+    const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || r.status);
+    return j;
+  }
+  function noteDraw() {
+    const q = ($("#note-filter").value || "").trim().toLowerCase();
+    const rows = notes.list.slice().reverse().filter(n => !q || n.raw.toLowerCase().includes(q));
+    $("#note-list").innerHTML = rows.length
+      ? rows.map(n => `<div class="noterow"><span class="nt">${esc(n.time)}</span><span class="ns">${esc(n.save)}</span><span class="nx">${esc(n.text)}</span><button class="btn sm" data-del="${n.i}" title="${esc(t("notes_delete"))}" aria-label="${esc(t("notes_delete"))}">&times;</button></div>`).join("")
+      : `<div class="muted">${esc(t(notes.list.length ? "notes_nomatch" : "notes_empty"))}</div>`;
+  }
+  async function noteAdd() {
+    const inp = $("#note-input"), text = inp.value.trim(); if (!text) return;
+    try {
+      await notePost("/api/note_add", { text, save: noteSaveName() });
+      inp.value = ""; noteStatus(t("notes_saved")); notes.sig = null; renderNotes();
+    } catch (e) { noteStatus(t("notes_err", { msg: e.message }), true); }  // the text stays in the box
+  }
+  const noteText = () => notes.list.map(n => n.raw).join("\n") + (notes.list.length ? "\n" : "");
+  async function noteCopy() {
+    const txt = noteText(); if (!txt) { noteStatus(t("notes_empty")); return; }
+    try { await navigator.clipboard.writeText(txt); }
+    catch (e) {  // no clipboard API (insecure origin, permission): the old way
+      const ta = document.createElement("textarea"); ta.value = txt; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select();
+      let ok = false; try { ok = document.execCommand("copy"); } catch (e2) { /* ignore */ } ta.remove();
+      if (!ok) { noteStatus(t("notes_err", { msg: "the browser refused to copy" }), true); return; }
+    }
+    noteStatus(t("notes_copied", { n: notes.list.length }));
+  }
+  function noteExport() {
+    const txt = noteText(); if (!txt) { noteStatus(t("notes_empty")); return; }
+    const url = URL.createObjectURL(new Blob([txt], { type: "text/plain;charset=utf-8" }));
+    const a = document.createElement("a"); a.href = url; a.download = "tf3-notes-" + new Date().toLocaleDateString("sv-SE") + ".txt";
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+    noteStatus(t("notes_exported", { n: notes.list.length }));
+  }
+  function noteLocShow(on) {
+    $("#note-locedit").hidden = !on;
+    if (on) { const i = $("#note-locinput"); i.value = notes.file; i.focus(); i.select(); }
+  }
+  async function noteLocSave() {
+    const path = $("#note-locinput").value.trim(); if (!path) return;
+    try {
+      const j = await notePost("/api/notes_location", { path });
+      noteLocShow(false); noteStatus(t(j.copied ? "notes_loc_copied" : "notes_loc_done")); notes.sig = null; renderNotes();
+    } catch (e) { noteStatus(t("notes_err", { msg: e.message }), true); }
+  }
+  function noteWire() {
+    if (notes.wired) return; notes.wired = true;
+    $("#note-add").addEventListener("click", noteAdd);
+    $("#note-input").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); noteAdd(); } });
+    $("#note-filter").addEventListener("input", noteDraw);
+    $("#note-copy").addEventListener("click", noteCopy);
+    $("#note-export").addEventListener("click", noteExport);
+    $("#note-loc").addEventListener("click", () => noteLocShow($("#note-locedit").hidden));
+    $("#note-locsave").addEventListener("click", noteLocSave);
+    $("#note-loccancel").addEventListener("click", () => noteLocShow(false));
+    $("#note-locinput").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); noteLocSave(); } else if (e.key === "Escape") noteLocShow(false); });
+    $("#note-list").addEventListener("click", async e => {
+      const b = e.target.closest("[data-del]"); if (!b) return;
+      const n = notes.list.find(x => String(x.i) === b.dataset.del); if (!n) return;
+      try { await notePost("/api/note_delete", { i: n.i, raw: n.raw }); noteStatus(""); notes.sig = null; renderNotes(); }
+      catch (err) { noteStatus(t("notes_err", { msg: err.message }), true); renderNotes(); }
+    });
+  }
+  async function renderNotes() {
+    noteWire();
+    try {
+      const j = await api("/api/notes");
+      notes.file = j.file; $("#note-file").textContent = t("notes_file", { path: j.file });
+      const sig = j.mtime + ":" + j.count;
+      if (sig !== notes.sig) { notes.sig = sig; notes.list = j.notes; noteDraw(); }
+    } catch (e) { noteStatus(t("notes_err", { msg: e.message }), true); }
+  }
+
+  const RENDER = { overview: renderOverview, lines: renderLines, vehicles: renderVehicles, towns: renderTowns, industries: renderIndustries, stations: renderStations, map: renderMap, finance: renderFinance, mechanics: renderWiki, notes: renderNotes };
   let busy = false, again = false;
   // A pointer button held down = the user is mid-click. Re-rendering now would swap the element under
   // the pointer between mousedown and mouseup and the browser would drop the click (one had to click twice).
@@ -3984,6 +4068,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
     try {
       const o = await renderTop(); gotFirst = true;
       if (o && RENDER[state.tab]) await RENDER[state.tab](o);
+      else if (!o && state.tab === "notes") await renderNotes();  // notes need no game data: keep them live when the database is empty
     } catch (e) {
       // the server is not answering. Right after run_dashboard.cmd this is normal for up to ~40 s (first start extracts
       // the game's icons): say "starting" and retry fast rather than a red error nobody asked for

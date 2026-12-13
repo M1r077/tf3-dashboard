@@ -347,6 +347,10 @@ Two independent version numbers:
 - **mod**: `revision` in `mod/tf3_dashboard_export/mod.json`, bumped at each mod.io update only. The
   `tf3_dashboard_export-rev<N>.zip` is attached to a release only when the revision changed.
 
+## Support
+
+Like the dashboard? You can support its development: [paypal.me/m1r077](https://paypal.me/m1r077). Everything stays free for everyone.
+
 ## License
 
 GPL-3.0 — see [LICENSE](LICENSE). Transport Fever 3 is a trademark of Urban Games; this project is not affiliated

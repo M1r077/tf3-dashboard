@@ -2,8 +2,9 @@
 
 Mod revision and companion version are released together (see README, Install). Public notes on mod.io carry the latest entry only.
 
-## Companion 0.25.1 - 13 December 2026 (mod revision 35, unchanged)
+## Companion 0.25.1 - 13 December 2026 (mod revision 35.1)
 
+- Mod revision 35.1: the two export intervals are buttons instead of sliders in the mod settings. The game kept the slow slider on its default (30 s) whatever was chosen at load; the buttons carry the choice. Same choices and defaults.
 - The bar announcing a newer mod revision on GitHub now also shows when the game runs the Mod Hub copy of the mod. In 0.24.1 and 0.25.0 it only showed for copies installed by hand, so most players never saw it. Update the companion only.
 
 ## Companion 0.25.0 - 13 December 2026 (mod revision 35)

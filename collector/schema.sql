@@ -187,6 +187,7 @@ CREATE TABLE IF NOT EXISTS vehicle (
     capacities  TEXT,                             -- JSON {"<cargo id>": capacity} = what the vehicle can carry
     top_speed   INTEGER,                          -- km/h, the slowest part of the consist (model metadata)
     purchase_time INTEGER,                        -- game time the earliest part was bought (mod rev 34+)
+    purchase_date TEXT,                           -- its calendar date "Y-M-D" (mod rev 35+)
     lifespan    INTEGER,                          -- lifespan of that part, same unit (game's getMinPurchaseTimeAndLifespan)
     last_seen   TEXT NOT NULL,
     PRIMARY KEY (game_id, vehicle_id)

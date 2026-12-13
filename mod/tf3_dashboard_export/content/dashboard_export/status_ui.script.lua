@@ -222,6 +222,28 @@ local Panel = react.RegisterRecipe("TF3DashboardPanel", function()
 	else
 		s2[#s2 + 1] = sub(tr("status_unknown"))
 	end
+	-- rev 35: export intervals for this game, the choices of the mod settings
+	if f and f.iv then
+		for _, s in ipairs(SETTINGS) do
+			local cur = f.iv[s.key]
+			if cur ~= nil then
+				local row = { text(tr(s.name), "dw-text", { tooltip = tr(s.tooltip) }), fill() }
+				for _, lab in ipairs(s.labels) do
+					local v = tonumber(lab:match("^(%d+)"))
+					row[#row + 1] = builtin.Button {
+						meta = { class = v == cur and "dw-iv, dw-on" or "dw-iv" },
+						content = text(lab),
+						onClick = function()
+							local res = send("set_feature", { feature = s.key, on = v })
+							if res ~= nil then data:set(res) end
+						end,
+					}
+				end
+				s2[#s2 + 1] = hrow(row)
+			end
+			if s.key == "interval_slow" then break end
+		end
+	end
 	s2[#s2 + 1] = hrow({
 		builtin.Button {
 			meta = { class = "dw-btn", tooltip = tr("dw_refresh_tip") },
@@ -241,6 +263,15 @@ local Panel = react.RegisterRecipe("TF3DashboardPanel", function()
 		local current = d and d.current and d.current[s.key] or nil
 		local lab = current and s.labels[current] or nil
 		local shown = lab and (lab:match("^param_") and tr(lab) or lab) or "-"
+		-- rev 35: what this game uses now, when switched in the window or the dashboard: "load -> now"
+		local f = d and d.features or nil
+		local now
+		if f and f.iv and f.iv[s.key] ~= nil then now = tostring(f.iv[s.key]) .. " s"
+		elseif f and f.on then
+			local fk = s.key == "export_vehicles" and "feat_vehicles" or s.key
+			if f.on[fk] ~= nil then now = tr(f.on[fk] ~= false and "param_on" or "param_off") end
+		end
+		if now and now ~= shown then shown = shown .. " -> " .. now end
 		s3[#s3 + 1] = hrow({ text(tr(s.name), "dw-text", { tooltip = tr(s.tooltip) }), fill(), text(shown, "dw-sub") })
 	end
 

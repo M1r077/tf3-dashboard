@@ -50,18 +50,17 @@ local SLOW_BUDGET = 0.002
 
 -- ---------------------------------------------------------------- params
 local PARAM_VALUES = {
-	interval_fast = { 1, 2, 5, 10 },
-	interval_slow = { 10, 30, 60, 120 },
-	export_vehicles = { true, false },
-	accept_commands = { false, true }, -- off by default: the player opts in to remote control
-	debug_log = { false, true },
+	-- d = 1-based default position (mod.json defaultIndex + 1); kept in the same table to spare chunk-level locals
+	interval_fast = { 1, 2, 5, 10, d = 2 },
+	interval_slow = { 10, 30, 60, 120, d = 2 },
+	export_vehicles = { true, false, d = 1 },
+	accept_commands = { false, true, d = 1 }, -- off by default: the player opts in to remote control
+	debug_log = { false, true, d = 1 },
 	-- feature switches (rev 25): what the mod collects, all on by default; the dashboard can flip them live (COST.on)
-	feat_geo = { true, false }, feat_heightmap = { true, false }, feat_line_paths = { true, false },
-	feat_catalogue = { true, false }, feat_journal = { true, false }, feat_overlength = { true, false },
+	feat_geo = { true, false, d = 1 }, feat_heightmap = { true, false, d = 1 }, feat_line_paths = { true, false, d = 1 },
+	feat_catalogue = { true, false, d = 1 }, feat_journal = { true, false, d = 1 }, feat_overlength = { true, false, d = 1 },
 	-- rev 26-32 had status_button (shown / hidden); rev 33 dropped it: the button is how the mod is controlled now
 }
-local PARAM_DEFAULT_INDEX = { interval_fast = 2, interval_slow = 2, export_vehicles = 1, accept_commands = 1, debug_log = 1,
-	feat_geo = 1, feat_heightmap = 1, feat_line_paths = 1, feat_catalogue = 1, feat_journal = 1, feat_overlength = 1 }
 local CMD_FILE = PREFIX .. "cmd"
 
 -- Settings are the mod parameters chosen when the game was loaded (api.engine.config.getModParams, read-only during
@@ -79,7 +78,12 @@ local function options()
 		-- "interval_fast = 1, accept_commands = 2"). Up to rev 8 the code matched the value first, which happened
 		-- to work for the first slider position only.
 		if type(r) == "number" then v = values[math.floor(r)] end
-		if v == nil then v = values[PARAM_DEFAULT_INDEX[key]] end
+		-- a slider may also hand back its number (mod.json "numbers", e.g. 120): accept it when it is not a valid
+		-- position (reported by a player in rev 34: other choices than the defaults fell back to 2 s / 30 s)
+		if v == nil and type(r) == "number" then
+			for _, x in ipairs(values) do if x == r then v = x end end
+		end
+		if v == nil then v = values[values.d] end
 		o[key] = v
 	end
 	if ok and all then cachedOptions = o end
@@ -154,14 +158,25 @@ function COST.on(key)
 	return featParam(key)
 end
 -- for live.lua: { on = { key = bool }, param = { key = bool } } (param = the mod setting, to tell a live change apart)
+-- rev 35: the export intervals too (iv = in use, ivp = mod setting), switched for this game like the pauses
+COST.IVS = { "interval_fast", "interval_slow" }
+function COST.iv(key) return COST.live[key] or options()[key] end
 function COST.features()
-	local on, param = {}, {}
+	local on, param, iv, ivp = {}, {}, {}, {}
 	for _, k in ipairs(COST.FEATS) do on[k] = COST.on(k); param[k] = featParam(k) end
-	return { on = on, param = param }
+	for _, k in ipairs(COST.IVS) do iv[k] = COST.iv(k); ivp[k] = options()[k] end
+	return { on = on, param = param, iv = iv, ivp = ivp }
 end
 function COST.set(key, on, from)
 	local known = false
 	for _, f in ipairs(COST.FEATS) do if f == key then known = true end end
+	if PARAM_VALUES[key] and (key == "interval_fast" or key == "interval_slow") then
+		for _, x in ipairs(PARAM_VALUES[key]) do if x == on then known = "iv" end end
+		if known ~= "iv" then error("interval not among the choices") end
+		COST.live[key] = on
+		log("export " .. key .. " every " .. tostring(on) .. "s (from " .. tostring(from) .. ", until the game is reloaded)")
+		return
+	end
 	if not known then error("unknown feature") end
 	if type(on) ~= "boolean" then error("on must be true or false") end
 	COST.live[key] = on
@@ -383,7 +398,6 @@ end
 -- reload); measured cost on a 70-year game: 2-12 ms per table.
 local JOURNAL_FILE = PREFIX .. "journal"
 local JOURNAL_YEAR_MS = 365 * 4 * 1000  -- the financial year is 365 days of 4 s of simulation, whatever the calendar
-local JOURNAL_MONTH_MS = JOURNAL_YEAR_MS / 12
 local journalLastPeriod, journalLastGameTime, journalDumped = nil, nil, false
 
 -- The journal enums (JournalEntry.Type/Maintenance/Construction) are integers behind userdata without names; keys
@@ -483,7 +497,7 @@ end
 
 local function journalWriteIfDue(player, gameTimeMs)
 	if gameTimeMs == nil then return false end
-	local period = math.floor(gameTimeMs / JOURNAL_MONTH_MS)
+	local period = math.floor(gameTimeMs / (JOURNAL_YEAR_MS / 12))
 	if journalLastPeriod == period and journalLastGameTime ~= nil and gameTimeMs >= journalLastGameTime then return false end
 	local ok, j = pcall(collectJournal, player, gameTimeMs)
 	if not ok then log("journal collection failed:", tostring(j)); journalLastPeriod = period; journalLastGameTime = gameTimeMs; return false end
@@ -951,6 +965,9 @@ local function vehicleStaticItem(v)
 		end
 		if top then rec.top_speed = math.floor(top * 3.6 + 0.5) end
 		rec.purchase_time, rec.lifespan = pt, ls
+		-- purchase date on the calendar: game time runs faster than the calendar when the calendar speed is lowered
+		local okD, d = pcall(api.engine.util.getCalendarDate, pt)
+		if pt and okD and d then rec.purchase_date = { num(d.year), num(d.month), num(d.day) } end
 	end)
 	pcall(function() rec.running_cost = num(api.engine.util.vehicle.getRunningCost(v)) end)
 	pcall(function() rec.value = num(api.engine.util.vehicle.getDepreciatedValue(v)) end)
@@ -1944,8 +1961,7 @@ end
 local seq = 0
 local lastFast, lastSlow = -1e9, -1e9
 local announced = false
-local lastCmdId = nil
-local lastAck = nil
+local CMDS = { id = nil, ack = nil }  -- last command id processed, and its ack
 
 -- Where the player is looking: api.gui.camera.getCameraData() is a Vec5f {center.x, center.y, distance, angle, pitch}
 -- (map coordinates, metres, radians). follow = the vehicle the camera is attached to, if any. The dashboard stores
@@ -3014,7 +3030,7 @@ local function buildSnapshot(player, names)
 	snap.slow_seq = slowCache.collected_seq
 	snap.slow_errors = slowCache.errors
 	if slowFailure then snap.errors[#snap.errors + 1] = { section = "slow_cycle", error = slowFailure } end
-	snap.cmd_ack = lastAck
+	snap.cmd_ack = CMDS.ack
 	snap.accept_commands = options().accept_commands and true or false
 	snap.features = COST.features()
 	return snap
@@ -3078,7 +3094,7 @@ end
 -- Each file is executed once (dedup on id), then removed. The result is reported in the next
 -- snapshot under snapshot.cmd_ack = { id, cmd, ok, error, real_time }.
 -- Only a short whitelist of harmless, reversible actions is accepted (no buy/sell/destroy).
--- (lastCmdId / lastAck are declared above buildSnapshot, which reports the ack.)
+-- (CMDS is declared above buildSnapshot, which reports the ack.)
 
 local function sendCmd(c)
 	local done, okRes, errRes = false, nil, nil
@@ -3465,8 +3481,8 @@ local function pollCommands()
 	local ok, c = pcall(app.loadUserdata, DIR, CMD_FILE)
 	if not ok or type(c) ~= "table" or c.cmd == nil then return end
 	local id = c.id
-	if id ~= nil and id == lastCmdId then return end -- already processed, file not yet removed
-	lastCmdId = id
+	if id ~= nil and id == CMDS.id then return end -- already processed, file not yet removed
+	CMDS.id = id
 	local ack = { id = id, cmd = tostring(c.cmd), real_time = os.time() }
 	local fn = COMMANDS[c.cmd]
 	if not fn then
@@ -3476,7 +3492,7 @@ local function pollCommands()
 		if not okRun then ack.ok = false; ack.error = tostring(res)
 		else ack.ok = res and true or false; ack.error = err end
 	end
-	lastAck = ack
+	CMDS.ack = ack
 	pcall(app.removeUserdata, DIR, CMD_FILE)
 	debug("command", ack.cmd, ack.ok and "ok" or ("failed: " .. tostring(ack.error)))
 end
@@ -3556,7 +3572,7 @@ function COST.export(now)
 	-- to its slow_*.lua files one per frame (slowWriteNext) before the fast snapshots start referring to it.
 	-- While the player is busy on the dashboard (activity hint) a cycle is started early and run with a much larger
 	-- per-frame budget, and the slow files are flushed in one go: the hitch lands while nobody watches the game.
-	local due = (now - lastSlow) >= o.interval_slow or (active and (now - lastSlow) >= ACTIVITY.MIN_AGE)
+	local due = (now - lastSlow) >= COST.iv("interval_slow") or (active and (now - lastSlow) >= ACTIVITY.MIN_AGE)
 	-- paused (rev 33): no new cycle, except the very first one (the fast export waits for it) and "Refresh now"
 	if slowCache ~= nil and not COST.on("feat_slow") then due = false end
 	if COST.want.slow then due = true end
@@ -3690,7 +3706,7 @@ function COST.export(now)
 		elseif doneH then return end
 	end
 
-	if now - lastFast < o.interval_fast then return end
+	if now - lastFast < COST.iv("interval_fast") then return end
 	local tb = os.clock()
 	local ok, snap = pcall(buildSnapshot, api.engine.util.getPlayer(), cargoNames(false))
 	if not ok then
@@ -3724,7 +3740,7 @@ end
 function COST.size()
 	local c = slowCache or {}
 	return { lines = #(c.lines or {}), stations = #(c.stations or {}), towns = #(c.towns or {}), industries = #(c.industries or {}),
-		vehicles = #(c.vehicles or {}), edges = lastGeoEdgeCount, interval_fast = options().interval_fast, interval_slow = options().interval_slow,
+		vehicles = #(c.vehicles or {}), edges = lastGeoEdgeCount, interval_fast = COST.iv("interval_fast"), interval_slow = COST.iv("interval_slow"),
 		export_vehicles = options().export_vehicles and true or false, features = COST.features().on }
 end
 
@@ -3747,7 +3763,7 @@ local UI_EVENTS = { "read", "set_feature", "refresh" }
 
 local function paramIndex(key, value)
 	for i, v in ipairs(PARAM_VALUES[key] or {}) do if v == value then return i end end
-	return PARAM_DEFAULT_INDEX[key]
+	return PARAM_VALUES[key] and PARAM_VALUES[key].d
 end
 
 function script.handleEvent(_userParams, state, _src, id, _name, _param)

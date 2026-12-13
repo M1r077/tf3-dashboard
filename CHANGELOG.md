@@ -2,6 +2,13 @@
 
 Mod revision and companion version are released together (see README, Install). Public notes on mod.io carry the latest entry only.
 
+## Companion 0.25.0 - 13 December 2026 (mod revision 35)
+
+- Export intervals switchable during the game (mod revision 35): the fast export (1 / 2 / 5 / 10 s) and the slow sections (10 / 30 / 60 / 120 s) change from the Dashboard window in the game or from Settings in the dashboard, like the pauses. For this game only, nothing goes into the savegame; the mod settings give the starting value. The window's Settings card shows "at load -> now" when a value was switched. No "Permit game control" needed. Thanks to bottle405 for the report.
+- Settings, "What the mod collects": Running / Paused buttons as in the game window, and they follow pauses made in the game while the settings are open.
+- Vehicle age (mod revision 35): counted in calendar months from the purchase date, as the game's line window does. Thanks to Reichsbierminister for the report.
+- Interval settings chosen at load: the mod also accepts the value itself, not only its position (some choices fell back to 2 s / 30 s).
+
 ## Companion 0.24.1 - 12 December 2026 (mod revision 34, unchanged)
 
 - New mod revision not yet in the Mod Hub: when the latest GitHub release holds a newer mod revision than the one the game runs (for example while mod.io is still approving it), a bar explains how to install it by hand: download tf3_dashboard_export-rev<N>.zip, extract it so that mod.json sits directly in <userdata>/mods/tf3_dashboard_export, restart the game. The Mod Hub subscription can stay: the game picks that copy. Nothing is downloaded or installed for you.

@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "0.24.1"  # companion version (semver); build_release.py reads this line
+VERSION = "0.25.0"  # companion version (semver); build_release.py reads this line
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "collector"))
@@ -161,6 +161,7 @@ def write_command(cmd: str, args: dict) -> dict:
 _activity_seq = [0]
 
 
+INTERVALS = {"interval_fast": (1, 2, 5, 10), "interval_slow": (10, 30, 60, 120)}
 FEATS = ("feat_slow", "feat_vehicles", "feat_geo", "feat_heightmap", "feat_line_paths", "feat_catalogue", "feat_journal", "feat_overlength")
 
 
@@ -185,6 +186,8 @@ def write_activity(line=None, quiet=False, town=None, features=None, refresh=Fal
         # Timing only, never the game: no "Permit game control" needed
         if isinstance(features, dict):
             f = {k: v for k, v in features.items() if k in FEATS and isinstance(v, bool)}
+            # mod rev 35: export intervals for this game, one of the choices of the mod settings
+            f.update({k: v for k, v in features.items() if v in INTERVALS.get(k, ()) and not isinstance(v, bool)})
             if f:
                 hint["features"] = f
         if refresh is True:
@@ -840,7 +843,7 @@ def api_line_history(q: dict) -> dict:
     hist.reverse()
     _stamp(hist)
     # vehicles currently assigned to this line (latest snapshot) with the name of their next stop
-    veh = rows(f"""SELECT v.vehicle_id, v.name, v.carrier, v.icon_type, v.model, v.model_key, v.parts, v.capacity, v.purchase_time, v.lifespan, vs.state, vs.speed_ms, vs.load, vs.maintenance,
+    veh = rows(f"""SELECT v.vehicle_id, v.name, v.carrier, v.icon_type, v.model, v.model_key, v.parts, v.capacity, v.purchase_time, v.lifespan, v.purchase_date, vs.state, vs.speed_ms, vs.load, vs.maintenance,
                   vs.stop_index, vs.no_path, vs.user_stopped, vs.days_in_depot, vs.days_at_terminal, st.name AS stop_name
                   FROM vehicle v JOIN vehicle_state vs ON vs.vehicle_id=v.vehicle_id
                   LEFT JOIN line_stop st ON st.game_id=v.game_id AND st.line_id=vs.line_id AND st.stop_index=vs.stop_index+1  -- game stopIndex is 0-based, line_stop is 1-based
@@ -1040,7 +1043,7 @@ def _cargo_on_board(gid: int, rows_: list[dict]) -> None:
 
 def api_vehicles(q: dict) -> dict:
     gid = _gid()
-    veh = rows(f"""SELECT v.vehicle_id, v.name, v.carrier, v.capacity, v.capacities, v.icon_type, v.model, v.model_key, v.parts, v.purchase_time, v.lifespan, vs.*, l.name AS line_name, t.name AS town_name
+    veh = rows(f"""SELECT v.vehicle_id, v.name, v.carrier, v.capacity, v.capacities, v.icon_type, v.model, v.model_key, v.parts, v.purchase_time, v.lifespan, v.purchase_date, vs.*, l.name AS line_name, t.name AS town_name
                   FROM vehicle v JOIN vehicle_state vs ON vs.vehicle_id=v.vehicle_id
                   LEFT JOIN line l ON l.game_id=v.game_id AND l.line_id=vs.line_id
                   LEFT JOIN town t ON t.game_id=v.game_id AND t.town_id=vs.closest_town
@@ -1052,12 +1055,19 @@ def api_vehicles(q: dict) -> dict:
 
 
 def _ages(gid: int, veh: list) -> None:
-    """age = game time now - purchase time, as the Age column of the game's line window (mod rev 34+, else None)."""
-    last = one("SELECT MAX(game_time_ms) AS t FROM snapshot WHERE game_id=?", (gid,))
-    now = last["t"] if last else None
+    """age in calendar months, as the Age column of the game's line window: today's date minus the purchase date
+    (mod rev 35+). Game time cannot be used: it runs faster than the calendar when the calendar speed is lowered.
+    lifespan is game time at the default calendar speed (1 year = 365.25 days of 4000 ms, the game's getLifespan: 29220000 = 20 years) -> months."""
+    last = one("SELECT year, month, day FROM snapshot WHERE game_id=? ORDER BY snapshot_id DESC LIMIT 1", (gid,))
     for v in veh:
-        pt = v.get("purchase_time")
-        v["age"] = now - pt if now is not None and pt is not None else None
+        v["age"] = None
+        pd, ls = v.pop("purchase_date", None), v.get("lifespan")
+        v["lifespan"] = ls / 1461000 * 12 if ls else None
+        if not (pd and last and last["year"]):
+            continue
+        y, m, d = (int(x) for x in pd.split("-"))
+        months = (last["year"] - y) * 12 + (last["month"] - m) - (1 if last["day"] < d else 0)
+        v["age"] = max(0, months)
 
 
 def api_towns(q: dict) -> dict:

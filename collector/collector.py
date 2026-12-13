@@ -32,6 +32,13 @@ SCHEMA_SQL = Path(__file__).resolve().parent / "schema.sql"
 ERROR_LOG = tf3paths.DATA_DIR / "db" / "collector_errors.log"
 
 
+
+def _ymd(d) -> str | None:
+    """[year, month, day] from the mod -> "Y-M-D"."""
+    if isinstance(d, list) and len(d) == 3 and all(isinstance(x, (int, float)) for x in d):
+        return "%d-%d-%d" % tuple(int(x) for x in d)
+    return None
+
 def iso(ts: float | None = None) -> str:
     return dt.datetime.fromtimestamp(ts if ts is not None else time.time()).isoformat(timespec="seconds")
 
@@ -196,6 +203,7 @@ class Store:
         ("vehicle", "parts", "TEXT"),
         ("vehicle", "purchase_time", "INTEGER"),  # game time the earliest part was bought (mod rev 34+)
         ("vehicle", "lifespan", "INTEGER"),  # lifespan of that part, same unit (mod rev 34+)
+    ("vehicle", "purchase_date", "TEXT"),  # calendar date of purchase_time, "Y-M-D" (mod rev 35+)
         ("line", "custom_filters", "INTEGER"),
         ("line", "reservation_priority", "REAL"),
         ("line_stop", "load_mode", "INTEGER"),
@@ -752,19 +760,20 @@ class Store:
             vid = v["id"]
             caps = v.get("capacities")
             self.con.execute(
-                """INSERT INTO vehicle(game_id, vehicle_id, name, carrier, capacity, last_seen, icon_type, model, model_key, parts, capacities, top_speed, purchase_time, lifespan)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """INSERT INTO vehicle(game_id, vehicle_id, name, carrier, capacity, last_seen, icon_type, model, model_key, parts, capacities, top_speed, purchase_time, lifespan, purchase_date)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                    ON CONFLICT(game_id, vehicle_id) DO UPDATE SET name=COALESCE(excluded.name, vehicle.name),
                    carrier=COALESCE(excluded.carrier, vehicle.carrier), capacity=COALESCE(excluded.capacity, vehicle.capacity),
                    last_seen=excluded.last_seen,
                    icon_type=COALESCE(excluded.icon_type, vehicle.icon_type), model=COALESCE(excluded.model, vehicle.model),
                    model_key=COALESCE(excluded.model_key, vehicle.model_key), parts=COALESCE(excluded.parts, vehicle.parts),
                    capacities=COALESCE(excluded.capacities, vehicle.capacities), top_speed=COALESCE(excluded.top_speed, vehicle.top_speed),
-                   purchase_time=COALESCE(excluded.purchase_time, vehicle.purchase_time), lifespan=COALESCE(excluded.lifespan, vehicle.lifespan)""",
+                   purchase_time=COALESCE(excluded.purchase_time, vehicle.purchase_time), lifespan=COALESCE(excluded.lifespan, vehicle.lifespan),
+                   purchase_date=COALESCE(excluded.purchase_date, vehicle.purchase_date)""",
                 (gid, vid, v.get("name"), clean_enum(v.get("carrier")), v.get("capacity"), now,
                  clean_enum(v.get("icon_type")), v.get("model"), v.get("model_key"), v.get("parts"),
                  json.dumps(caps, separators=(",", ":")) if isinstance(caps, dict) and caps else None, v.get("top_speed"),
-                 v.get("purchase_time"), v.get("lifespan")),
+                 v.get("purchase_time"), v.get("lifespan"), _ymd(v.get("purchase_date"))),
             )
             x, y, _z = xyz(v.get("pos"))
             cargo = v.get("cargo")
@@ -1246,7 +1255,7 @@ def read_live(path: Path, retries: int = 5, delay: float = 0.2) -> dict | None:
 # assembles a schema-3-shaped snapshot (everything in one dict) so that Store.ingest did not have to change.
 SLOW_SECTIONS = ("company", "cargo_types", "lines", "stations", "towns", "industries", "depots", "vehicles")
 # static vehicle fields moved to slow_vehicles.lua in schema 4
-VEHICLE_STATIC = ("name", "carrier", "capacity", "icon_type", "model", "model_key", "parts", "running_cost", "value", "top_speed", "purchase_time", "lifespan")
+VEHICLE_STATIC = ("name", "carrier", "capacity", "icon_type", "model", "model_key", "parts", "running_cost", "value", "top_speed", "purchase_time", "lifespan", "purchase_date")
 
 
 class SlowFiles:

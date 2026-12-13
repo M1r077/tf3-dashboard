@@ -2587,6 +2587,9 @@ def mod_copies(latest: dict | None) -> dict:
         for d in Path(g["modio_root"]).glob("*"):
             if (d / "mod.json").is_file() and '"tf3_dashboard_export"' in (d / "mod.json").read_text(encoding="utf-8", errors="replace"):
                 hub = _mod_rev(d)
+    # a Mod Hub copy sits in mod.io/<game>/mods/<mod id>/, so the log names that folder, never tf3_dashboard_export
+    if loaded is None and g.get("mod_source") == "mod.io":
+        loaded = hub
     gh_rev = (latest or {}).get("mod_rev")
     return {"mod_loaded_rev": loaded, "mod_latest_rev": gh_rev, "mod_hub_rev": hub, "mod_local_dir": local_dir,
             "mod_is_local": is_local, "mod_url": (latest or {}).get("url"),

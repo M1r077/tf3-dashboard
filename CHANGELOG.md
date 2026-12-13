@@ -2,6 +2,10 @@
 
 Mod revision and companion version are released together (see README, Install). Public notes on mod.io carry the latest entry only.
 
+## Companion 0.25.1 - 13 December 2026 (mod revision 35, unchanged)
+
+- The bar announcing a newer mod revision on GitHub now also shows when the game runs the Mod Hub copy of the mod. In 0.24.1 and 0.25.0 it only showed for copies installed by hand, so most players never saw it. Update the companion only.
+
 ## Companion 0.25.0 - 13 December 2026 (mod revision 35)
 
 - Export intervals switchable during the game (mod revision 35): the fast export (1 / 2 / 5 / 10 s) and the slow sections (10 / 30 / 60 / 120 s) change from the Dashboard window in the game or from Settings in the dashboard, like the pauses. For this game only, nothing goes into the savegame; the mod settings give the starting value. The window's Settings card shows "at load -> now" when a value was switched. No "Permit game control" needed. Thanks to bottle405 for the report.

@@ -4063,11 +4063,21 @@ const rgbLit = (r, g, b, minY = 0.42) => {
   document.addEventListener("click", pointerUp, true);
   window.addEventListener("blur", pointerUp);
   const PAGE_T0 = Date.now(); let gotFirst = false;
+  // long lists and the detail panel end at the bottom of the window, wherever they start: a fixed "100vh - 230px" left
+  // their bottom (and horizontal scroll bar) under the window edge when the header above them was taller, so the page
+  // had to scroll too. Cards sized by the layout keep their own height.
+  function fitLists() {
+    $$(`#tab-${state.tab} .tablecard:not(.sized), #tab-${state.tab} .card.sticky:not(.sized)`).forEach(el => {
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      el.style.maxHeight = Math.max(240, window.innerHeight - top - 14) + "px";
+    });
+  }
+  window.addEventListener("resize", fitLists);
   async function refresh() {
     if (busy || pointerDown) { again = true; return; } busy = true;
     try {
       const o = await renderTop(); gotFirst = true;
-      if (o && RENDER[state.tab]) await RENDER[state.tab](o);
+      if (o && RENDER[state.tab]) { await RENDER[state.tab](o); fitLists(); }
       else if (!o && state.tab === "notes") await renderNotes();  // notes need no game data: keep them live when the database is empty
     } catch (e) {
       // the server is not answering. Right after run_dashboard.cmd this is normal for up to ~40 s (first start extracts

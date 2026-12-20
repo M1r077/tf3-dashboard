@@ -524,7 +524,7 @@ def api_overview(q: dict) -> dict:
         except ValueError:
             game["reloads"] = []
     return {"snapshot": snap, "finance": fin, "company": comp, "vehicles": veh, "alerts": alerts, "errors": errors,
-            "game": game, "balance_prev": prev, "save_name": _save_name(gid, snap), "lang": (game or {}).get("lang"), "units": (game or {}).get("units"), "version": VERSION, "camera": camera,
+            "game": game, "balance_prev": prev, "save_name": _save_name(gid, snap), "lang": (game or {}).get("lang"), "units": (game or {}).get("units"), "version": VERSION, "mod_rev": _loaded_mod_rev(), "camera": camera,
             "live": {"fresh": live["fresh"], "age_s": live["age_s"], "offline": offline, "selected": _selected_game["gid"] is not None,
                      "has_other": (one("SELECT COUNT(*) n FROM game") or {}).get("n", 0) > 1},
             "collector_errors": _collector_errors(),
@@ -2570,6 +2570,21 @@ def _mod_rev(folder: Path) -> int | None:
         return int(json.loads((folder / "mod.json").read_text(encoding="utf-8")).get("revision"))
     except (OSError, ValueError, TypeError, AttributeError):
         return None
+
+
+_loaded_rev = {"at": 0.0, "rev": None}
+
+
+def _loaded_mod_rev() -> int | None:
+    """Revision of the mod the game loaded, shown beside the companion version. Read again once a minute at most
+    (the overview is asked at every refresh, the game log does not change that often)."""
+    if time.time() - _loaded_rev["at"] > 60:
+        _loaded_rev["at"] = time.time()
+        try:
+            _loaded_rev["rev"] = mod_copies(None)["mod_loaded_rev"]
+        except Exception:
+            pass
+    return _loaded_rev["rev"]
 
 
 def mod_copies(latest: dict | None) -> dict:

@@ -831,7 +831,7 @@ const rgbLit = (r, g, b, minY = 0.42) => {
   async function renderTop() {
     const o = await api("/api/overview");
     const dot = $("#st-dot"), txt = $("#st-text");
-    if (o.version) $("#brand-ver").textContent = o.version;
+    if (o.version) $("#brand-ver").textContent = o.version + (o.mod_rev ? " · " + t("mod_rev_short", { r: o.mod_rev }) : "");
     const saveEl = $("#brand-save"); saveEl.hidden = !o.save_name; saveEl.title = t("save_name_tip"); $("span", saveEl).textContent = o.save_name || "";
     if (o.empty) { dot.className = "dot dead"; txt.textContent = t("empty_db"); document.body.classList.remove("quiet"); updateCmdUi(null); renderOffline(null); renderCollectorErrors(o); await renderSetup(); return null; }
     $("#setup-card").style.display = "none";

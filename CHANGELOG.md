@@ -2,6 +2,12 @@
 
 Mod revision and companion version are released together (see README, Install). Public notes on mod.io carry the latest entry only.
 
+## Companion 0.27.0 - 20 December 2026 (mod revision 35.1, unchanged)
+
+- The top bar shows the mod revision the game loaded beside the companion version (for example "0.27.0 · mod rev 35"), so you can see which copy runs while an update waits for approval. Reported by egamar.
+- Long lists (lines, vehicles, stations, ...) and the docked detail panel now end at the bottom of the window: one scroll bar per list, and the horizontal scroll bar stays visible. Before, they could end below the window and the whole page had to scroll as well. Reported by egamar.
+- Update the companion only: the mod does not change.
+
 ## Companion 0.26.0 - 13 December 2026 (mod revision 35.1, unchanged)
 
 - New Notes tab, contributed by Maverick_Mach10: type a note and press Enter. One line per note in a plain text file, with date, time and save name. Delete, filter, Copy all, Export to .txt. "Change location" moves the file anywhere and copies your notes there. Edits made to the file by hand show up in the tab. In all six languages.

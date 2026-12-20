@@ -5,7 +5,7 @@ function data()
 		type = "react-plugin ::GameBarInfoDisplayExtension",
 		data = {
 			filePath = "tf3_dashboard_export::/dashboard_export/status_ui.script@MainButton",
-			priority = 51,
+			order = 51,
 		},
 	}
 end

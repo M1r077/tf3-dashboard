@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import io
 import json
 import re
 import math
@@ -22,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-VERSION = "0.27.0"  # companion version (semver); build_release.py reads this line
+VERSION = "0.28.0"  # companion version (semver); build_release.py reads this line
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "collector"))
@@ -2550,12 +2551,12 @@ def api_update(q: dict) -> dict:
                 with urllib.request.urlopen(req, timeout=5) as r:
                     rel = json.loads(r.read().decode("utf-8"))
                 if not rel.get("draft") and not rel.get("prerelease"):
-                    mod_rev = None
+                    mod_rev, mod_zip = None, None
                     for a in rel.get("assets") or []:
                         m = re.fullmatch(r"tf3_dashboard_export-rev(\d+)\.zip", a.get("name") or "")
                         if m:
-                            mod_rev = int(m.group(1))
-                    _update["latest"] = {"version": (rel.get("tag_name") or "").lstrip("v"), "url": rel.get("html_url"), "mod_rev": mod_rev}
+                            mod_rev, mod_zip = int(m.group(1)), a.get("browser_download_url")
+                    _update["latest"] = {"version": (rel.get("tag_name") or "").lstrip("v"), "url": rel.get("html_url"), "mod_rev": mod_rev, "mod_zip": mod_zip}
             except Exception:
                 pass
         latest = _update["latest"]
@@ -2607,9 +2608,85 @@ def mod_copies(latest: dict | None) -> dict:
         loaded = hub
     gh_rev = (latest or {}).get("mod_rev")
     return {"mod_loaded_rev": loaded, "mod_latest_rev": gh_rev, "mod_hub_rev": hub, "mod_local_dir": local_dir,
-            "mod_is_local": is_local, "mod_url": (latest or {}).get("url"),
+            "mod_is_local": is_local, "mod_url": (latest or {}).get("url"), "mod_zip": (latest or {}).get("mod_zip"),
             "mod_newer": bool(loaded and gh_rev and gh_rev > loaded and "staging_area" not in (loaded_dir or "")),
             "local_stale": bool(is_local and loaded and hub and hub >= loaded)}
+
+
+MOD_ZIP_PREFIX = "https://github.com/M1r077/tf3-dashboard/releases/download/"
+MOD_ZIP_MAX = 20 * 1024 * 1024
+MOD_DIR_NAME = "tf3_dashboard_export"
+_modrev_lock = threading.Lock()
+
+
+def _mod_archive_files(data: bytes, rev: int) -> list[tuple[str, bytes]]:
+    """The files of a mod archive as (path inside the mod folder, bytes). Refused: any path outside
+    tf3_dashboard_export/, and an archive whose mod.json is not the revision GitHub announced."""
+    files = []
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for info in z.infolist():
+            name = info.filename
+            if info.is_dir():
+                continue
+            if not name.startswith(MOD_DIR_NAME + "/") or ".." in name.split("/") or "\\" in name or ":" in name:
+                raise ValueError(f"unexpected path in the archive: {name}")
+            files.append((name[len(MOD_DIR_NAME) + 1:], z.read(info)))
+    names = dict(files)
+    if "mod.json" not in names:
+        raise ValueError("the archive has no mod.json")
+    got = json.loads(names["mod.json"].decode("utf-8-sig")).get("revision")
+    if got != rev:
+        raise ValueError(f"the archive holds revision {got}, GitHub says {rev}")
+    return files
+
+
+def install_mod_revision(body: dict) -> dict:
+    """POST /api/modrev_install: download the mod of the latest GitHub release into <userdata>/mods, in place of the
+    copy the game loads now. Only when GitHub has a newer revision than the game runs. The old folder is moved to the
+    companion's data folder (not deleted); the game uses the new copy at its next start. Nothing else is touched."""
+    import urllib.request
+    with _modrev_lock:
+        latest = _update["latest"]
+        if not latest or not latest.get("mod_zip") or not latest.get("mod_rev"):
+            raise ValueError("no mod revision on GitHub to install (check for updates first)")
+        cur = mod_copies(latest)
+        if not cur["mod_newer"]:
+            raise ValueError("the game already runs the newest mod revision")
+        if not cur["mod_local_dir"]:
+            raise ValueError("the game's userdata folder is not known: start the game once with the dashboard running")
+        url = latest["mod_zip"]
+        if not url.startswith(MOD_ZIP_PREFIX):
+            raise ValueError("refused: the archive is not a release asset of the companion repository")
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "tf3-dashboard/" + VERSION})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                data = r.read(MOD_ZIP_MAX + 1)
+        except OSError as e:
+            raise ValueError(f"download failed: {e}") from None
+        if len(data) > MOD_ZIP_MAX:
+            raise ValueError("the downloaded archive is too big")
+        files = _mod_archive_files(data, latest["mod_rev"])
+        target = Path(cur["mod_local_dir"])
+        stage = tf3paths.DATA_DIR / "mod_stage"
+        if stage.exists():
+            shutil.rmtree(stage)
+        for rel, content in files:
+            p = stage / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(content)
+        backup = None
+        if target.exists():
+            backup = tf3paths.DATA_DIR / "mod_backup" / f"{MOD_DIR_NAME}-rev{cur['mod_loaded_rev']}-{time.strftime('%Y%m%d-%H%M%S')}"
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(target), str(backup))
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            shutil.move(str(stage), str(target))
+        except OSError:
+            if backup:
+                shutil.move(str(backup), str(target))
+            raise
+        return {"installed": latest["mod_rev"], "dir": str(target), "backup": str(backup) if backup else None}
 
 
 def api_music(q: dict) -> dict:
@@ -2916,7 +2993,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
-        if u.path not in ("/api/cmd", "/api/activity", "/api/views", "/api/travellings", "/api/keyframes", "/api/backup", "/api/restore", "/api/select_game", "/api/forget_game", "/api/note_add", "/api/note_delete", "/api/notes_location"):
+        if u.path not in ("/api/cmd", "/api/activity", "/api/views", "/api/travellings", "/api/keyframes", "/api/backup", "/api/restore", "/api/select_game", "/api/forget_game", "/api/note_add", "/api/note_delete", "/api/notes_location", "/api/modrev_install"):
             self._send(404, b"not found", "text/plain")
             return
         # local only: never accept commands from another host, nor from another site open in the local browser
@@ -2950,8 +3027,8 @@ class Handler(BaseHTTPRequestHandler):
                 res = (edit_views if u.path == "/api/views" else edit_travellings)(body if isinstance(body, dict) else {})
                 self._send(200, json.dumps({"ok": True, **res}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
                 return
-            if u.path in ("/api/backup", "/api/restore", "/api/select_game", "/api/forget_game", "/api/keyframes", "/api/note_add", "/api/note_delete", "/api/notes_location"):
-                fn = {"/api/backup": make_backup, "/api/restore": restore_backup, "/api/select_game": select_game, "/api/forget_game": forget_game, "/api/keyframes": write_keyframes, "/api/note_add": add_note, "/api/note_delete": delete_note, "/api/notes_location": set_notes_location}[u.path]
+            if u.path in ("/api/backup", "/api/restore", "/api/select_game", "/api/forget_game", "/api/keyframes", "/api/note_add", "/api/note_delete", "/api/notes_location", "/api/modrev_install"):
+                fn = {"/api/backup": make_backup, "/api/restore": restore_backup, "/api/select_game": select_game, "/api/forget_game": forget_game, "/api/keyframes": write_keyframes, "/api/note_add": add_note, "/api/note_delete": delete_note, "/api/notes_location": set_notes_location, "/api/modrev_install": install_mod_revision}[u.path]
                 res = fn(body if isinstance(body, dict) else {})
                 self._send(200, json.dumps({"ok": True, **res}, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
                 return

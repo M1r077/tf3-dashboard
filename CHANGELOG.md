@@ -2,6 +2,11 @@
 
 Mod revision and companion version are released together (see README, Install). Public notes on mod.io carry the latest entry only.
 
+## Companion 0.28.0 - 24 December 2026 (mod revision 36)
+
+- New mod revision not yet in the Mod Hub: the bar that explains how to install it by hand now has an **Install** button. It downloads `tf3_dashboard_export-rev<N>.zip` from the latest GitHub release, checks it (only files inside `tf3_dashboard_export/`, and `mod.json` must hold the announced revision) and puts it in `<userdata>/mods/tf3_dashboard_export`, in place of the copy the game loads. The old folder is moved to the companion's data folder, not deleted. Only the mod folder is written: the savegame, the game files and the Mod Hub subscription are not touched. Restart the game to load it. The manual steps stay in the bar.
+- The README no longer says nothing is downloaded: this button downloads, and only when you press it.
+
 ## Companion 0.27.0 - 20 December 2026 (mod revision 35.1, unchanged)
 
 - The top bar shows the mod revision the game loaded beside the companion version (for example "0.27.0 · mod rev 35"), so you can see which copy runs while an update waits for approval. Reported by egamar.

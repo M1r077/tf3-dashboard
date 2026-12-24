@@ -134,10 +134,21 @@
       $("#modrev-text").textContent = t("modrev_text", { v: d.mod_latest_rev, cur: d.mod_loaded_rev, dir: d.mod_local_dir });
       $("#modrev-link").href = d.mod_url;
       $("#modrev-link").style.display = "";
+      $("#modrev-install").style.display = d.mod_zip && d.mod_local_dir ? "" : "none";
     }
     if (!key || localStorage.getItem("tf3.modrevHidden") === key) { bar.style.display = "none"; return; }
     $("#modrev-hide").onclick = () => { localStorage.setItem("tf3.modrevHidden", key); bar.style.display = "none"; };
+    $("#modrev-install").onclick = installModRev;
     bar.style.display = "";
+  }
+  async function installModRev() {
+    const btn = $("#modrev-install");
+    btn.disabled = true;
+    let j; try { const r = await fetch("/api/modrev_install", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); j = await r.json(); } catch (e) { j = { ok: false, error: e.message }; }
+    btn.disabled = false;
+    $("#modrev-text").textContent = j.ok ? t("modrev_installed", { v: j.installed }) : t("modrev_install_failed", { e: j.error || "" });
+    $("#modrev-install").style.display = "none";
+    $("#modrev-link").style.display = "none";
   }
   checkUpdate();
   $$("#set-theme button").forEach(b => b.addEventListener("click", () => { settings.theme = b.dataset.theme; applySettings(); }));

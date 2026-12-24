@@ -227,7 +227,12 @@ The game's userdata folder is found in Steam's `userdata` folder or in `~/Librar
   bundled in the Windows release, or the `zstd` program; nothing is shown when no save matches).
 - **Settings ▸ General ▸ Appearance** — Dark (default), Light or Auto (follows the system). The map keeps its colours.
 - **Update check** — a bar says when a newer companion is on GitHub (asked at most every 6 hours, nothing downloaded;
-  can be turned off in Settings ▸ General).
+  can be turned off in Settings ▸ General). When GitHub holds a newer mod revision than the game runs (while mod.io approves
+  it), the bar offers **Install**: the companion downloads that revision's `tf3_dashboard_export-rev<N>.zip` from the
+  release, checks it (only files inside `tf3_dashboard_export/`, and `mod.json` must hold the announced revision) and puts it
+  in `<userdata>/mods/tf3_dashboard_export`, in place of the copy the game loads. The old folder is moved to the companion's
+  data folder (`mod_backup/`), not deleted. Only the mod folder is written; the savegame, the game files and the Mod Hub
+  subscription are not touched. The game uses the new copy at its next start.
 - Languages: English, French, German, Brazilian Portuguese, Russian, partial Chinese — follows the game language automatically. Units follow the game's Distance and Speed Units option (metric or imperial: mph, mi, ft); weights stay in tonnes, as in the game.
 
 ## Configuration
